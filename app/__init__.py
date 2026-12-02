@@ -19,12 +19,18 @@ from app.blueprints.midiaapi import midiaapi_app
 from app.blueprints.relationapi import relationapi_app
 from app.blueprints.iaapi import iaapi_app
 from app.blueprints.recomendacao_app import recomendacao_app
+from app.blueprints.sparql_publico import sparql_publico_app
 
 
 def create_app():
     app = Flask(__name__)
     Swagger(app)
-    CORS(app, resources={r"/*": {"origins": [
+    CORS(app, resources={
+        # Endpoint SPARQL público, somente leitura e sem credenciais:
+        # qualquer origem pode consultar (é o objetivo dele).
+        r"/sparql/*": {"origins": "*", "methods": ["GET", "POST", "OPTIONS"],
+                       "supports_credentials": False},
+        r"/*": {"origins": [
         "https://localhost:9000", "http://localhost:9000",
         "https://localhost:8080", "http://localhost:8080",
         "https://guara.ueg.br",
@@ -52,6 +58,7 @@ def create_app():
     app.register_blueprint(relationapi_app, url_prefix='/relation')
     app.register_blueprint(iaapi_app, url_prefix='/ia')
     app.register_blueprint(recomendacao_app, url_prefix='/recomendacao')
+    app.register_blueprint(sparql_publico_app, url_prefix='/sparql')
 
     
     
