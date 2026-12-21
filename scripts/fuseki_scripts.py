@@ -30,7 +30,11 @@ def listar_repositorios():
 def consultar(repo_uri, consulta):
     """SELECT/ASK no dataset do repositório; devolve os bindings (ou o
     booleano, para ASK)."""
-    resposta = consultar_endpoint(resolve_fuseki_endpoint(repo_uri), consulta)
+    url = resolve_fuseki_endpoint(repo_uri)
+    resposta = consultar_endpoint(url, consulta)
+    if resposta.status_code in (404, 405):
+        # O Fuseki responde assim quando o dataset não existe.
+        raise RuntimeError(f'o dataset {url} não existe no Fuseki')
     resposta.raise_for_status()
     dados = resposta.json()
     if 'boolean' in dados:
