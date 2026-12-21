@@ -83,11 +83,6 @@ gv:suporte a owl:DatatypeProperty ;
     rdfs:label "suporte"@pt ;
     rdfs:range xsd:string .
 
-gv:periodicidade a owl:DatatypeProperty ;
-    rdfs:label "periodicidade"@pt ;
-    rdfs:comment "Dado básico de Evento: Única, Semanal, Mensal ou Anual."@pt ;
-    rdfs:range xsd:string .
-
 #################################################################
 #    Perfis dos tipos físicos
 #################################################################

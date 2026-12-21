@@ -41,6 +41,9 @@ def _literal(valor):
 # ---------------------------------------------------------------------------
 # Dados básicos de cada dimensão
 #
+# Todos são termos da microontologia (obj:). O lugar maior de um Lugar não
+# é dado básico: é a relação central obj:onde, editada em Relações.
+#
 # Campo do JSON -> (dimensões em que vale, propriedade, tipo de valor).
 # "coordenadas" ("lat, lon") é tratado à parte: vira wgs84:lat e
 # wgs84:long. Campo ausente no JSON mantém o valor gravado; campo presente
@@ -51,16 +54,27 @@ CAMPOS_BASICOS = {
     'dataNascimento': ({'Pessoa'}, OBJ.dataNascimento, 'data'),
     'dataMorte': ({'Pessoa'}, OBJ.dataMorte, 'data'),
     'apelido': ({'Pessoa'}, OBJ.alcunha, 'texto'),
-    'localNascimento': ({'Pessoa'}, SCHEMA.birthPlace, 'lugar'),
-    'localMorte': ({'Pessoa'}, SCHEMA.deathPlace, 'lugar'),
-    'inicio': ({'Tempo', 'Evento'}, SCHEMA.startDate, 'data'),
-    'fim': ({'Tempo', 'Evento'}, SCHEMA.endDate, 'data'),
-    'periodicidade': ({'Evento'}, GV.periodicidade, 'periodicidade'),
+    'localNascimento': ({'Pessoa'}, OBJ.localNascimento, 'lugar'),
+    'localMorte': ({'Pessoa'}, OBJ.localMorte, 'lugar'),
+    'inicio': ({'Tempo', 'Evento'}, OBJ.dataInicio, 'data'),
+    'fim': ({'Tempo', 'Evento'}, OBJ.dataFim, 'data'),
+    'periodicidade': ({'Evento'}, OBJ.periodicidade, 'periodicidade'),
+}
+# Termos usados na etapa 1 antes de os dados básicos irem para a
+# microontologia. Apagados junto com o termo atual, para não sobrar valor
+# antigo em objetos que o script de migração ainda não alcançou.
+TERMOS_ANTIGOS = {
+    OBJ.localNascimento: [SCHEMA.birthPlace],
+    OBJ.localMorte: [SCHEMA.deathPlace],
+    OBJ.dataInicio: [SCHEMA.startDate],
+    OBJ.dataFim: [SCHEMA.endDate],
+    OBJ.periodicidade: [GV.periodicidade],
 }
 PROPRIEDADES_COORDENADAS = [WGS84.lat, WGS84.long, GEOSPARQL.lat, GEOSPARQL.lon, GEOSPARQL.long]
 
-PERIODICIDADES = {'unica': 'Única', 'única': 'Única', 'semanal': 'Semanal',
-                  'mensal': 'Mensal', 'anual': 'Anual'}
+PERIODICIDADES = ['Única', 'Semanal', 'Mensal', 'Semestral', 'Anual', 'Bienal', 'Irregular']
+_PERIODICIDADE_POR_CHAVE = {p.lower(): p for p in PERIODICIDADES}
+_PERIODICIDADE_POR_CHAVE['unica'] = 'Única'
 
 DIMENSAO_POR_URI = {str(OBJ[n]): n for n in ('Pessoa', 'Lugar', 'Tempo', 'Evento')}
 
@@ -111,10 +125,10 @@ def _termo_basico(repo, tipo_valor, texto):
     if tipo_valor == 'lugar':
         return _confirmar_lugar(repo, texto)
     if tipo_valor == 'periodicidade':
-        valor = PERIODICIDADES.get(texto.lower())
+        valor = _PERIODICIDADE_POR_CHAVE.get(texto.lower())
         if not valor:
             raise VocabularioInvalido(
-                f"Periodicidade inválida: '{texto}'. Use Única, Semanal, Mensal ou Anual.")
+                f"Periodicidade inválida: '{texto}'. Use {', '.join(PERIODICIDADES)}.")
         return _literal(valor)
     return _literal(texto)
 
@@ -132,10 +146,12 @@ def _dados_basicos(data, dimensao, repo):
             if texto:
                 raise VocabularioInvalido(f"O campo '{campo}' não vale para {dimensao}.")
             apagar.append(propriedade)
+            apagar.extend(TERMOS_ANTIGOS.get(propriedade, []))
             continue
         if campo not in data:
             continue
         apagar.append(propriedade)
+        apagar.extend(TERMOS_ANTIGOS.get(propriedade, []))
         if texto:
             try:
                 inserir.append(f'<{propriedade}> {_termo_basico(repo, tipo_valor, texto)}')
