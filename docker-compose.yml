@@ -16,6 +16,9 @@ services:
       # usado ali, senão todo upload vira efêmero e some no próximo
       # `docker compose up -d` (todo deploy recria o container).
       - ./uploads:/var/www/imagens
+      # Banco SQLite de usuários e sessões (app/usuarios_db.py). Fora da
+      # imagem, para não ser perdido quando o container é recriado.
+      - ./dados:/app/dados
     env_file:
       - .env
     environment:

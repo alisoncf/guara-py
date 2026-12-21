@@ -4,3 +4,6 @@ fuseki/
 .env
 docker-compose.override.yml
 uploads/
+
+# Banco SQLite de usuários e sessões (GUARA_DB_PATH)
+dados/
