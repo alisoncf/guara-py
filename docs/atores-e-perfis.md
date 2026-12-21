@@ -6,7 +6,7 @@ Correspondência entre os atores dos requisitos e as permissões do back-end (co
 
 | Ator | Permissão no sistema | Escopo | Observação |
 |---|---|---|---|
-| Adm | `admin` | Todos os repositórios a que está vinculado | Cria repositórios, envia o avatar e cadastra curadores. Também faz tudo o que o curador faz. |
+| Adm | `admin` | Entra nos repositórios a que está vinculado; grava em qualquer repositório do acervo | Cria repositórios, envia o avatar e cadastra curadores. Também faz tudo o que o curador faz. |
 | Curador | `curador` | Repositórios vinculados ao usuário | Mantém coleções, objetos físicos e dimensionais, relações e mídias. |
 | Visitante | sem login | — | Navega pelos repositórios, coleções, objetos, vocabulário e grafo de relações. |
 | Consumidor de dados abertos | sem login (serviço) | Datasets públicos | Consulta o endpoint SPARQL público ([RF12](requisitos/RF12-sparql-publico.md)). |
@@ -20,7 +20,8 @@ Especificação completa: [RF01 — Acessar o sistema](requisitos/RF01-acesso.md
 - O login é feito num repositório: o usuário precisa estar vinculado a ele.
 - A sessão vale 24 horas.
 - Só o adm cria repositórios e cadastra usuários. Cadastrar um e-mail que já existe apenas vincula os repositórios novos à conta.
-- Pendente: o back-end ainda não confere, nas rotas de escrita, se o repositório da requisição é um dos vinculados ao usuário (ver [decisões](decisoes.md#ainda-pendentes)).
+- O curador só grava nos repositórios vinculados a ele (403 nos outros). O adm grava em qualquer repositório do acervo.
+- As rotas só aceitam repositórios do acervo (`https://guara.ueg.br/fuseki/<nome>`); os datasets internos do sistema nunca são lidos nem alterados por elas.
 
 ## Casos de uso
 

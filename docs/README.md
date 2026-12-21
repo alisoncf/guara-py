@@ -46,3 +46,4 @@ flowchart LR
 | Data | Autor | Descrição |
 |---|---|---|
 | 21/12/2026 | Alison (com apoio do Claude) | Criação da documentação em markdown e da especificação OpenAPI |
+| 21/12/2026 | Alison (com apoio do Claude) | Escrita só nos repositórios do usuário; datasets internos bloqueados (RN01.06, RN01.07, RN03.07, RN08.06) |

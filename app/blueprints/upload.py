@@ -1,10 +1,10 @@
 from flask import Blueprint, request, jsonify, current_app, send_from_directory
 import os, uuid, shutil, hashlib
 from werkzeug.utils import secure_filename
-from .auth import token_required
+from .auth import escrita_required
 from ..consultas import get_prefix
 from .sparql_escape import escapar_literal_sparql
-from app.fuseki_utils import sparql_update, prefixo_repo, termo_recurso
+from app.fuseki_utils import sparql_select, sparql_update, prefixo_repo, termo_recurso
 
 uploadapp = Blueprint('uploadapi', __name__)
 
@@ -29,6 +29,14 @@ def remover_registro_midia(repo, objeto_id, midia):
     return sparql_update(repo, f"""{get_prefix()}
         {prefixo_repo(repo)}
         DELETE DATA {{ {_triplas_midia(objeto_id, [midia])} }}""")
+
+
+def objeto_no_repositorio(repo, objeto_id):
+    """A pasta de mídias é por objeto, não por repositório: só deixa mexer
+    nela se o objeto existir no repositório em que o usuário pode gravar."""
+    resposta = sparql_select(repo, f"""{prefixo_repo(repo)}
+        ASK {{ {termo_recurso(objeto_id)} ?p ?o }}""")
+    return resposta.status_code == 200 and resposta.json().get('boolean') is True
 
 
 def sha256_arquivo(caminho, chunk_size=8192):
@@ -60,7 +68,7 @@ def get_midia(objeto_id, filename):
     return send_from_directory(objeto_folder, safe_filename)
 
 @uploadapp.route('/upload', methods=['POST'])
-@token_required
+@escrita_required
 def upload():
     # Obtém o ID do objeto a partir do formulário
     objeto_id = request.form.get('objetoId')
@@ -70,6 +78,8 @@ def upload():
     
     if not objeto_id:
         return jsonify({'error': 'ID do objeto não fornecido'}), 400
+    if not objeto_no_repositorio(repository, objeto_id):
+        return jsonify({'error': 'Objeto não encontrado nesse repositório'}), 404
 
     upload_folder = current_app.config.get('UPLOAD_FOLDER')
     objeto_folder = os.path.join(upload_folder, secure_filename(str(objeto_id)))
@@ -127,7 +137,7 @@ def upload():
 
 
 @uploadapp.route('/remove', methods=['POST'])
-@token_required
+@escrita_required
 def remove_file():
     # Obtém o ID do objeto a partir do formulário
     data = request.get_json()
@@ -137,8 +147,9 @@ def remove_file():
     
     if not objeto_id:
         return jsonify({'error': 'ID do objeto não fornecido'}), 400
+    if not objeto_no_repositorio(repository, objeto_id):
+        return jsonify({'error': 'Objeto não encontrado nesse repositório'}), 404
 
-    
     upload_folder = current_app.config.get('UPLOAD_FOLDER')
     objeto_folder = os.path.join(upload_folder, secure_filename(str(objeto_id)))
     pasta_excluidos = os.path.join(objeto_folder, "excluidos")

@@ -19,6 +19,8 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 | Onde ficam os usuários | Usuários e sessões saem do grafo e vão para SQLite (arquitetura híbrida). O acervo continua no Fuseki. | Implementado e migrado |
 | Cadastro de usuários | Só o adm cadastra usuários (`/acesso/add_user`). | Implementado |
 | Criação de repositórios | Só o adm cria repositórios e envia o avatar. | Implementado |
+| Escrita por repositório | O curador só grava nos repositórios a que está vinculado; o adm grava em qualquer repositório do acervo. Mídias só são enviadas ou retiradas de um objeto que existe no repositório informado. | Implementado |
+| Datasets internos | As rotas do acervo só aceitam `https://guara.ueg.br/fuseki/<nome>`. Outros endereços e os datasets do sistema (`usuarios`, `repositoriosamigos`, `vocabulario`) são recusados (400), na leitura e na escrita. Nenhum repositório pode ser criado com esses nomes. | Implementado |
 
 ### 21/12/2026 — vocabulário, etapa 1
 
@@ -47,7 +49,6 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 
 ## Ainda pendentes
 
-- **Escrita restrita aos repositórios do usuário:** as rotas de escrita exigem login, mas ainda não conferem se o repositório da requisição está entre os vinculados ao usuário.
 - **Excluir coleção com objetos:** a exclusão de coleção confere subclasses, mas ainda não confere se há objetos físicos na coleção ([RF04](requisitos/RF04-colecoes.md)).
 - **Repositório MPL:** está cadastrado em `repositoriosamigos`, mas o Fuseki não tem o dataset `mplobj`.
 - **Dataset `usuarios` antigo:** pode ser removido do Fuseki depois de alguns dias de uso estável do SQLite.

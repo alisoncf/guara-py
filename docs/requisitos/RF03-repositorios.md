@@ -27,6 +27,7 @@
 | RN03.04 | Se o dataset não puder ser criado, o cadastro do passo 1 é desfeito e a resposta é 502. |
 | RN03.05 | Se só a classe `Acervo` falhar, o repositório fica criado e a resposta avisa para criá-la à mão. |
 | RN03.06 | O avatar aceita as extensões de imagem e documento permitidas pelo upload e substitui o anterior. |
+| RN03.07 | Os nomes `usuarios`, `repositoriosamigos` e `vocabulario` são reservados aos datasets do sistema (400). |
 
 ## Fluxo
 

@@ -27,6 +27,7 @@
 | RN08.03 | Arquivo idêntico (mesmo SHA-256) a outro já existente no objeto é recusado (409). |
 | RN08.04 | O arquivo é salvo como `<prefixo aleatório>_<nome original>` na pasta do objeto; o caminho ou o link entra no grafo em `schema:associatedMedia`. |
 | RN08.05 | Retirar move o arquivo para a subpasta `excluidos` (não apaga) e remove o registro do grafo. |
+| RN08.06 | Enviar e retirar só valem para um objeto que existe no repositório informado (404 "Objeto não encontrado nesse repositório"), porque a pasta de mídias é por objeto, não por repositório. |
 
 ## Situação da implementação
 

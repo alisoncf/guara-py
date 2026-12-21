@@ -8,6 +8,7 @@ from ..consultas import get_sparq_repo, slugificar
 from ..config_loader import load_config
 from ..blueprints.auth import admin_required
 from ..fuseki_utils import (
+    DATASETS_INTERNOS,
     consultar_endpoint, atualizar_endpoint, sparql_update,
     resposta_fuseki, erro_requisicao,
 )
@@ -118,6 +119,9 @@ def create():
                 return jsonify({"error": "Invalid input", "message": f"Expected JSON with '{field}' field"}), 400
 
         slug = slugificar(data['uri'])
+        if slug in DATASETS_INTERNOS:
+            return jsonify({"error": "Invalid input",
+                            "message": f"'{slug}' é um nome reservado do sistema."}), 400
         uri_valor = f"{NAMESPACE_REPO}/{slug}"
         repo_uri = f"{NAMESPACE_REPO}/repositorios/{slug}"
 
