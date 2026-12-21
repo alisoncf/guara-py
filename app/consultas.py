@@ -1,7 +1,5 @@
 import re
 import unicodedata
-from app.config_loader import load_config
-def get_base(): return load_config().get('fuseki_url')
 
 
 def normalizar_acentos(texto):
@@ -83,17 +81,6 @@ def get_sparq_dim():
             """
 def get_sparq_all():
     return get_prefix() + """
-        PREFIX : <http://localhost:3030/festas_populares#> 
-        PREFIX geo: <http://www.opengis.net/ont/geosparql#> 
-        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-        PREFIX obj: <http://guara.ueg.br/ontologias/v1/objetos#>
-        PREFIX classdef: <http://guara.ueg.br/ontologias/v1/classes#>
-        PREFIX dc: <http://purl.org/dc/terms/>
-        PREFIX cmg: <http://www.cmg.ueg.br/schema>
-        PREFIX schema: <http://schema.org/>
-        PREFIX owl: <http://www.w3.org/2002/07/owl#>
 
         SELECT ?id ?titulo ?descricao ?assunto ?tipo ?dimensao (GROUP_CONCAT(STR(?tipoFisicoRaw); separator=", ") AS ?tipoFisico)
         WHERE {
@@ -139,7 +126,11 @@ def get_sparq_obj():
         OPTIONAL { ?obj dc:description ?descricao . }
         OPTIONAL { ?obj obj:colecao ?colecao. }
         OPTIONAL { ?obj obj:tipoFisico ?tipo. }
-        FILTER (regex(?obj, '%keyword%', 'i') || regex(?titulo, '%keyword%', 'i') || regex(?resumo, '%keyword%', 'i'))
+        FILTER (
+            CONTAINS(LCASE(STR(?obj)), LCASE("%keyword%")) ||
+            CONTAINS(LCASE(STR(?titulo)), LCASE("%keyword%")) ||
+            CONTAINS(LCASE(STR(?resumo)), LCASE("%keyword%"))
+        )
     }
     GROUP BY ?obj ?titulo ?resumo ?colecao ?descricao
             """
@@ -163,7 +154,7 @@ def get_sparq_repo():
     # usado quando os dados foram inseridos no Fuseki, e é FIXO -
     # independente de onde o backend está rodando (host.docker.internal
     # em produção, localhost em dev, etc.). Diferente de FUSEKI_BASE_URL
-    # (get_base()), que é só o endereço HTTP usado para CONECTAR no Fuseki.
+    # (FUSEKI_BASE_URL), que é só o endereço HTTP usado para CONECTAR no Fuseki.
     namespace_repo = "https://guara.ueg.br/fuseki"
     prefixos = get_prefix()
     consulta = f"""
@@ -185,6 +176,5 @@ def get_sparq_repo():
       }} ORDER BY ?nome
       """
     retorno = prefixos + "\n" + consulta
-    print('retorno', retorno)
     return retorno
     

@@ -1,4 +1,11 @@
 import os
+from urllib.parse import urlencode
+
+import requests
+from flask import current_app, jsonify
+
+from app.config_loader import load_config
+from app.blueprints.sparql_escape import escapar_id_sparql, validar_uri_sparql
 
 
 def resolve_fuseki_endpoint(repo_uri):
@@ -22,3 +29,102 @@ def resolve_fuseki_endpoint(repo_uri):
         return internal_base + repo_uri[len(public_base):]
 
     return repo_uri
+
+
+# ---------------------------------------------------------------------------
+# Comunicação com o Fuseki
+#
+# Toda rota que fala com um repositório usa estes helpers, em vez de repetir
+# headers + urlencode + requests.post em cada arquivo.
+# ---------------------------------------------------------------------------
+
+_HEADERS = {
+    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+    'Accept': 'application/sparql-results+json,*/*;q=0.9',
+    'X-Requested-With': 'XMLHttpRequest',
+}
+
+
+def sparql_select(repo, query):
+    """Executa uma consulta (SELECT/ASK/CONSTRUCT) no repositório."""
+    return requests.post(resolve_fuseki_endpoint(repo), headers=_HEADERS,
+                         data=urlencode({'query': query}))
+
+
+def sparql_update(repo, update):
+    """Executa um SPARQL UPDATE (INSERT/DELETE) no repositório."""
+    url = resolve_fuseki_endpoint(repo) + '/' + load_config().get('update')
+    return requests.post(url, headers=_HEADERS, data=urlencode({'update': update}))
+
+
+def resposta_fuseki(response, sucesso=None):
+    """Converte a resposta do Fuseki numa resposta Flask.
+
+    Em caso de sucesso devolve `sucesso` (um dict) ou, se não for
+    informado, o JSON retornado pelo Fuseki. Em caso de erro devolve o
+    status e o texto do Fuseki.
+    """
+    if response.status_code == 200:
+        return jsonify(sucesso if sucesso is not None else response.json()), 200
+    return jsonify({"error": response.status_code, "message": response.text}), response.status_code
+
+
+def erro_requisicao(e):
+    """Resposta padrão para exceções nas rotas que falam com o Fuseki."""
+    if isinstance(e, (KeyError, TypeError, ValueError)):
+        return jsonify({"error": type(e).__name__, "message": str(e)}), 400
+    return jsonify({"error": type(e).__name__, "message": str(e)}), 500
+
+
+def prefixo_repo(repo):
+    """Declaração `PREFIX : <repo#>`, validando a URI do repositório."""
+    if not repo:
+        raise ValueError("Informe o repositório ('repository').")
+    return f"PREFIX : <{validar_uri_sparql(repo)}#>"
+
+
+def termo_recurso(id_ou_uri):
+    """Sujeito de uma tripla: aceita a URI completa (http...) ou só o id
+    local do objeto (vira `:id`)."""
+    if isinstance(id_ou_uri, str) and '://' in id_ou_uri:
+        return f"<{validar_uri_sparql(id_ou_uri)}>"
+    return f":{escapar_id_sparql(id_ou_uri)}"
+
+
+def listar_midias_objeto(objeto_id, repo):
+    """Junta os arquivos da pasta do objeto com as mídias registradas no
+    repositório (schema:associatedMedia)."""
+    upload_folder = current_app.config.get('UPLOAD_FOLDER')
+    objeto_folder = os.path.join(upload_folder, str(objeto_id))
+
+    arquivos = []
+    if os.path.isdir(objeto_folder):
+        arquivos = os.listdir(objeto_folder)
+
+    sparql_query = f"""{prefixo_repo(repo)}
+        SELECT ?a ?s
+        WHERE {{
+            {termo_recurso(objeto_id)} <http://schema.org/associatedMedia> ?s .
+            BIND({termo_recurso(objeto_id)} AS ?a)
+        }}
+    """
+    response = sparql_select(repo, sparql_query)
+    if response.status_code != 200:
+        return resposta_fuseki(response)
+    sparql_result = response.json()
+
+    arquivos_map = {nome: {"nome": nome, "uri": ""} for nome in arquivos}
+    for item in sparql_result.get("results", {}).get("bindings", []):
+        uri = item["s"]["value"]
+        nome_arquivo = uri.split("/")[-1]
+        if nome_arquivo in arquivos_map:
+            arquivos_map[nome_arquivo]["uri"] = uri
+        else:
+            arquivos_map[nome_arquivo] = {"nome": nome_arquivo, "uri": uri}
+
+    return jsonify({
+        "arquivos_locais": arquivos,
+        "arquivos_sparql": sparql_result,
+        "arquivos_combinados": list(arquivos_map.values()),
+        "path_folder": objeto_folder,
+    })

@@ -1,11 +1,34 @@
 from flask import Blueprint, request, jsonify, current_app, send_from_directory
 import os, uuid, shutil, hashlib
 from werkzeug.utils import secure_filename
-from  ..blueprints.objectapi import add_relation
 from .auth import token_required
+from ..consultas import get_prefix
+from .sparql_escape import escapar_literal_sparql
+from app.fuseki_utils import sparql_update, prefixo_repo, termo_recurso
 
-import requests
 uploadapp = Blueprint('uploadapi', __name__)
+
+
+def _triplas_midia(objeto_id, midias):
+    return '\n'.join(
+        f'{termo_recurso(objeto_id)} schema:associatedMedia "{escapar_literal_sparql(m)}" .'
+        for m in midias
+    )
+
+
+def registrar_midias(repo, objeto_id, midias):
+    """Grava schema:associatedMedia do objeto para cada caminho/link."""
+    if not midias:
+        return None
+    return sparql_update(repo, f"""{get_prefix()}
+        {prefixo_repo(repo)}
+        INSERT DATA {{ {_triplas_midia(objeto_id, midias)} }}""")
+
+
+def remover_registro_midia(repo, objeto_id, midia):
+    return sparql_update(repo, f"""{get_prefix()}
+        {prefixo_repo(repo)}
+        DELETE DATA {{ {_triplas_midia(objeto_id, [midia])} }}""")
 
 
 def sha256_arquivo(caminho, chunk_size=8192):
@@ -45,16 +68,12 @@ def upload():
     links = request.form.getlist('links')
     arquivos = request.files.getlist('midias')    
     
-    upload_folder = current_app.config.get('UPLOAD_FOLDER')
-    objeto_folder = os.path.join(upload_folder, str(objeto_id))
-    
-    if not os.path.exists(objeto_folder):
-        os.makedirs(objeto_folder)
-
     if not objeto_id:
         return jsonify({'error': 'ID do objeto não fornecido'}), 400
 
-
+    upload_folder = current_app.config.get('UPLOAD_FOLDER')
+    objeto_folder = os.path.join(upload_folder, secure_filename(str(objeto_id)))
+    os.makedirs(objeto_folder, exist_ok=True)
 
     # Verifica se arquivos foram enviados e se estão válidos (não vazios)
     arquivos_validos = [file for file in arquivos if file and file.filename.strip() != '']
@@ -87,56 +106,26 @@ def upload():
             }), 409
         hashes_existentes.add(file_hash)
 
-    arquivos_salvos = []
+    midias = []
+    for file in arquivos_validos:
+        nome_original, extensao = os.path.splitext(file.filename)
+        prefixo = uuid.uuid4().hex[:8]
+        filename = secure_filename(f"{prefixo}_{nome_original}{extensao.lower()}")
+        file_path = os.path.join(objeto_folder, filename)
+        file.save(file_path)
+        midias.append(file_path.replace("\\", "/"))
 
-    if len(arquivos)>0:
-        for file in arquivos:
-            if file.filename:
-                nome_original, extensao = os.path.splitext(file.filename)
-                extensao = extensao.lower()
-                prefixo = uuid.uuid4().hex[:8]
+    midias.extend(link.strip() for link in links if link and link.strip())
 
-                filename = secure_filename(f"{prefixo}_{nome_original}{extensao}")
-                file_path = os.path.join(objeto_folder, filename)
-                       
-                file.save(file_path)
-                arquivos_salvos.append(filename)  # Armazena apenas o nome do arquivo
-            
-            
-                objeto_uri = f":{objeto_id}"
-                file_path_normalized = file_path.replace("\\", "/")
-                midia_uri = f'"{file_path_normalized}"'
-                print('midiaURI',midia_uri)
-                repositorio_uri = "http://www.guara.ueg.br/repositorio"  
-                propriedade = "schema:associatedMedia"
-                            
-                resultado = add_relation(midia_uri=midia_uri,
-                                         objeto_uri=objeto_uri,
-                                         propriedade=propriedade,
-                                         repositorio_uri=repositorio_uri,
-                                         repository=repository,
-                                         )
-                #print('#resultado',resultado)
-                
-    if len(links)>0:
-        for file in arquivos:
-            objeto_uri = f":{objeto_id}"
-            file_path_normalized = file_path.replace("\\", "/")
-            midia_uri = f'"{file_path_normalized}"'
-            print('midiaURI',midia_uri)
-            repositorio_uri = "http://www.guara.ueg.br/repositorio"  
-            propriedade = "schema:associatedMedia"
-                        
-            resultado = add_relation(midia_uri=midia_uri,
-                                        objeto_uri=objeto_uri,
-                                        propriedade=propriedade,
-                                        repositorio_uri=repositorio_uri,
-                                        repository=repository,
-                                        )
-            print('#resultado',resultado)
+    response = registrar_midias(repository, objeto_id, midias)
+    if response is not None and response.status_code != 200:
+        return jsonify({'error': response.status_code, 'message': response.text}), 502
+
     return jsonify({
         'message': 'Mídias adicionadas!'
     }), 200
+
+
 @uploadapp.route('/remove', methods=['POST'])
 @token_required
 def remove_file():
@@ -144,14 +133,14 @@ def remove_file():
     data = request.get_json()
     objeto_id = data['objetoId']
     repository = data['repositorio']
-    file_name = data['file']
+    file_name = secure_filename(data['file'] or '')
     
     if not objeto_id:
         return jsonify({'error': 'ID do objeto não fornecido'}), 400
 
     
     upload_folder = current_app.config.get('UPLOAD_FOLDER')
-    objeto_folder = os.path.join(upload_folder, str(objeto_id))
+    objeto_folder = os.path.join(upload_folder, secure_filename(str(objeto_id)))
     pasta_excluidos = os.path.join(objeto_folder, "excluidos")
     
     if not os.path.exists(pasta_excluidos):
@@ -168,29 +157,10 @@ def remove_file():
             shutil.move(file_path, destino_path)
         except:
             ()
-        objeto_uri = f":{objeto_id}"
-        file_path_normalized = file_path.replace("\\", "/")
-        midia_uri = f'"{file_path_normalized}"'
-        propriedade = "schema:associatedMedia"
+        response = remover_registro_midia(repository, objeto_id, file_path.replace("\\", "/"))
+        if response.status_code != 200:
+            return jsonify({'error': response.status_code, 'message': response.text}), response.status_code
 
-        try:
-            response = requests.delete(
-                "http://localhost:5000/fis/remover_relacao",  # URL da rota `remover_relacao`
-                json={
-                    "s": objeto_uri,
-                    "p": propriedade,
-                    "o": midia_uri,
-                    "repository": repository
-                },
-                headers={"Authorization": request.headers.get("Authorization", "")}
-            )
-
-            if response.status_code != 200:
-                
-                return jsonify("erro",response.text), response.status_code  # Retorna erro se falhar
-        except requests.exceptions.RequestException as e:
-            return jsonify({"error": "Erro ao chamar adicionar_relacao", "message": str (e)}), 500   
-    
     return jsonify({
         'message': 'Arquivos excluído com sucesso!'
     }), 200

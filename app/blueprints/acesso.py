@@ -9,6 +9,7 @@ from ..blueprints.repositorios import obter_repositorio_por_nome
 from ..blueprints.auth import token_required
 from ..consultas import slugificar
 from ..config_loader import load_config
+from .sparql_escape import escapar_literal_sparql
 acessoapp = Blueprint('acessoapp', __name__)
 
 
@@ -39,23 +40,6 @@ def execute_sparql_query(query):
     return response.json()
 
 
-def extrair_repositorio(url):
-
-    ultimo_barra_index = url.rfind('/')
-    if ultimo_barra_index != -1:
-        return url[ultimo_barra_index + 1:]
-    else:
-        # Se não houver '/', retorne a própria URL
-        return url
-
-
-def sparql_escape(value):
-    return (str(value)
-            .replace('\\', '\\\\')
-            .replace('"', '\\"')
-            .replace('\n', '\\n')
-            .replace('\r', '\\r'))
-
 @acessoapp.route('/login', methods=['POST'])
 def login():
 
@@ -70,12 +54,12 @@ def login():
         PREFIX foaf: <http://xmlns.com/foaf/0.1/>
         prefix :      <https://guara.ueg.br/fuseki/usuarios#>
         SELECT ?s ?permissao ?username ?repositorio ?senha WHERE {{
-            ?s foaf:mbox "{sparql_escape(email)}" ;
+            ?s foaf:mbox "{escapar_literal_sparql(email)}" ;
                foaf:password ?senha .
                ?s :temPermissao ?permissao.
                ?s :repo ?repositorio.
                ?s :username ?username
-               FILTER(CONTAINS(LCASE(STR(?repositorio)), "{ sparql_escape(str.lower(name)) }"))
+               FILTER(CONTAINS(LCASE(STR(?repositorio)), "{ escapar_literal_sparql(str.lower(name)) }"))
         }}
         """
 
@@ -170,11 +154,11 @@ def add_curador():
     PREFIX : <https://guara.ueg.br/fuseki/usuarios#>
     INSERT DATA {{
         :{username_uri} rdf:type :Curador ;
-                   :username "{sparql_escape(username)}" ;
-                   foaf:mbox "{sparql_escape(email)}" ;
-                   foaf:password "{sparql_escape(password_hash)}" ;
-                   :repo "{sparql_escape(repo)}" ;
-                   :temPermissao "{sparql_escape(permissao)}" .
+                   :username "{escapar_literal_sparql(username)}" ;
+                   foaf:mbox "{escapar_literal_sparql(email)}" ;
+                   foaf:password "{escapar_literal_sparql(password_hash)}" ;
+                   :repo "{escapar_literal_sparql(repo)}" ;
+                   :temPermissao "{escapar_literal_sparql(permissao)}" .
     }}
     """
     response = execute_sparql_update(update)

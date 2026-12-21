@@ -2,6 +2,7 @@ from functools import wraps
 from flask import request, jsonify
 from datetime import datetime
 from flask import g
+from .sparql_escape import escapar_literal_sparql
 
 # Namespace RDF dos dados de usuário: precisa bater com o valor usado
 # quando os dados foram inseridos no Fuseki (ver acesso.py), e é FIXO -
@@ -26,13 +27,12 @@ def token_required(f):
         PREFIX : <{NAMESPACE_USUARIOS}#>
         SELECT ?user ?validade  (GROUP_CONCAT(?permissao; separator=", ") AS ?permissoes)
             WHERE {{
-                ?user :token "{token}" ;
+                ?user :token "{escapar_literal_sparql(token)}" ;
                   :validade ?validade ;
                   :temPermissao ?permissao .
             
         }}GROUP BY ?user ?validade
         """
-        print('#buscando token:',query)
         results = execute_sparql_query(query)
         bindings = results.get('results', {}).get('bindings', [])
 

@@ -97,7 +97,6 @@ def obter_repositorio_por_nome(name):
     return None  # Se não encontrar o repositórioreturn None 
 
 @repo_app.route('/list', methods=['GET','POST'])
-@repo_app.route('/listar_repositorios', methods=['GET','POST'])
 def list():
     try:
         nome = request.args.get('name', default=None, type=str)
@@ -279,37 +278,6 @@ def upload_avatar():
             return jsonify({"error": response.status_code, "message": response.text}), response.status_code
 
         return jsonify({"message": "Avatar atualizado com sucesso", "avatar": avatar_path}), 200
-
-    except requests.exceptions.RequestException as e:
-        return jsonify({"error": "RequestException", "message": str(e)}), 500
-
-    except Exception as e:
-        return jsonify({"error": "Exception", "message": str(e)}), 500
-
-
-@repo_app.route('/create_dataset', methods=['POST'])
-@token_required
-def criar_dataset():
-    try:
-        data = request.get_json()
-
-        required_fields = ['nome']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({"error": "Invalid input", "message": f"Expected JSON with '{field}' field"}), 400
-
-        nome_dataset = data['nome']
-        tipo_dataset = data.get('tipo', 'tdb2')
-
-        response = criar_dataset_fuseki(nome_dataset, tipo_dataset)
-
-        if response.status_code == 200:
-            return jsonify({"message": "Dataset criado com sucesso", "nome": nome_dataset}), 200
-        else:
-            return jsonify({
-                "error": response.status_code,
-                "message": response.text
-            }), response.status_code
 
     except requests.exceptions.RequestException as e:
         return jsonify({"error": "RequestException", "message": str(e)}), 500

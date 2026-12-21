@@ -8,7 +8,6 @@ from urllib3.exceptions import InsecureRequestWarning
 load_dotenv()
 
 # Blueprints
-from app.sparqapi import sparqapi_app
 from app.blueprints.classapi import classapi_app
 from app.blueprints.objectapi import objectapi_app
 from app.blueprints.acesso import acessoapp
@@ -47,7 +46,6 @@ def create_app():
     }
 
     # Blueprints
-    app.register_blueprint(sparqapi_app, url_prefix='/sparqapi')
     app.register_blueprint(classapi_app, url_prefix='/classapi')
     app.register_blueprint(objectapi_app, url_prefix='/fis')
     app.register_blueprint(acessoapp, url_prefix='/acesso')
