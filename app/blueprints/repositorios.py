@@ -6,7 +6,7 @@ from ..consultas import get_sparq_repo, get_prefix, slugificar
 from ..config_loader import load_config
 from urllib.parse import urlencode
 from ..blueprints.auth import token_required
-from ..fuseki_utils import resolve_fuseki_endpoint
+from ..fuseki_utils import resolve_fuseki_endpoint, consultar_endpoint, resposta_fuseki, erro_requisicao
 from .sparql_escape import escapar_literal_sparql
 
 repo_app = Blueprint('repo_app', __name__)
@@ -72,66 +72,46 @@ def remover_registro_repositorio(repo_uri):
         pass
 
 
+def consultar_repositorios(nome=None):
+    """Consulta os repositórios cadastrados. Com `nome`, traz só o de
+    nome igual (sem diferenciar maiúsculas/minúsculas)."""
+    filtro = ''
+    if nome:
+        filtro = f'FILTER(LCASE(STR(?nome)) = LCASE("{escapar_literal_sparql(nome)}"))'
+    sparql_query = get_sparq_repo().replace("%filter%", filtro)
+    return consultar_endpoint(load_config().get('repo_query_url'), sparql_query)
+
+
 def obter_repositorio_por_nome(name):
-    response = list()  # Chama a função
-    if response.status_code != 200:   # Verifica erro na resposta
+    """Dados do repositório com esse nome, ou None se não existir."""
+    if not name:
         return None
-   
-    repositorios = response.get_json()  # Extrai o JSON corretamente
+    response = consultar_repositorios(name)
+    if response.status_code != 200:
+        return None
 
-    
+    bindings = response.json().get("results", {}).get("bindings", [])
+    if not bindings:
+        return None
 
-    # Garante que está iterando sobre uma lista válida
-    if "results" in repositorios and "bindings" in repositorios["results"]:
-        for repo in repositorios["results"]["bindings"]:
-            print(repo["nome"]["value"].lower(),' =? ',name.lower())
-            if repo["nome"]["value"].lower() == name.lower():
-                return {
-                    "nome": repo["nome"]["value"],
-                    "uri": repo["uri"]["value"],
-                    "contato": repo["contato"]["value"],
-                    "descricao": repo["descricao"]["value"],
-                    "responsavel": repo["responsavel"]["value"]
-                }
-    
-    return None  # Se não encontrar o repositórioreturn None 
+    repo = bindings[0]
+    valor = lambda campo: repo.get(campo, {}).get("value", "")
+    return {
+        "nome": valor("nome"),
+        "uri": valor("uri"),
+        "contato": valor("contato"),
+        "descricao": valor("descricao"),
+        "responsavel": valor("responsavel"),
+    }
 
-@repo_app.route('/list', methods=['GET','POST'])
+
+@repo_app.route('/list', methods=['GET', 'POST'])
 def list():
+    """Lista os repositórios. Aceita ?name= para filtrar pelo nome."""
     try:
-        nome = request.args.get('name', default=None, type=str)
-        filtro = f'FILTER(?nome = "{nome}"^^xsd:string)' if nome else ''
-        sparqapi_url =  load_config().get('repo_query_url')
-        #print('url:',sparqapi_url)
-        sparql_query = get_sparq_repo().replace("%filter%", filtro)
-                        
-        #print('query:',sparql_query)
-        headers = {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-                   'Accept': 'application/sparql-results+json,*/*;q=0.9',
-                   'X-Requested-With': 'XMLHttpRequest'}
-        data = {'query': sparql_query}
-        encoded_data = urlencode(data)
-
-        response = requests.post(
-            sparqapi_url, headers=headers, data=encoded_data)
-
-        if response.status_code == 200:
-            result = response.json()
-            return jsonify(result)
-        else:
-            return jsonify({"error": response.status_code, "message": response.text}), response.status_code
-
-    except requests.exceptions.RequestException as e:
-        return jsonify({"error": "RequestException", "message": str(e)}), 500
-
-    except KeyError as e:
-        return jsonify({"error": "KeyError", "message": str(e)}), 400
-
-    except TypeError as e:
-        return jsonify({"error": "TypeError", "message": str(e)}), 400
-
+        return resposta_fuseki(consultar_repositorios(request.args.get('name')))
     except Exception as e:
-        return jsonify({"error": "Exception", "message": str(e)}), 500
+        return erro_requisicao(e)
 
 
 @repo_app.route('/create', methods=['POST'])

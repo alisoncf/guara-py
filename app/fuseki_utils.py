@@ -45,10 +45,15 @@ _HEADERS = {
 }
 
 
+def consultar_endpoint(url, query):
+    """Executa uma consulta num endpoint de consulta já resolvido (ex.:
+    repo_query_url do config.json)."""
+    return requests.post(url, headers=_HEADERS, data=urlencode({'query': query}))
+
+
 def sparql_select(repo, query):
     """Executa uma consulta (SELECT/ASK/CONSTRUCT) no repositório."""
-    return requests.post(resolve_fuseki_endpoint(repo), headers=_HEADERS,
-                         data=urlencode({'query': query}))
+    return consultar_endpoint(resolve_fuseki_endpoint(repo), query)
 
 
 def sparql_update(repo, update):

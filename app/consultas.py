@@ -173,6 +173,7 @@ def get_sparq_repo():
         OPTIONAL {{ ?repo rpa:descricao ?descricao. }}
         OPTIONAL {{ ?repo rpa:responsavel ?responsavel. }}
         OPTIONAL {{ ?repo rpa:avatar ?avatar. }}
+        %filter%
       }} ORDER BY ?nome
       """
     retorno = prefixos + "\n" + consulta

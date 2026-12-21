@@ -79,10 +79,8 @@ def login():
         repo = user_data['repositorio']['value']
 
         #buscar repositório
-        print('name', name)
         repo_response = obter_repositorio_por_nome(name)
 
-        print(repo_response)
 
         # Gerar token de autenticação
         token = str(uuid.uuid4())
