@@ -56,10 +56,16 @@ def sparql_select(repo, query):
     return consultar_endpoint(resolve_fuseki_endpoint(repo), query)
 
 
+def atualizar_endpoint(url, update):
+    """Executa um SPARQL UPDATE num endpoint de atualização já resolvido
+    (ex.: repo_update_url do config.json)."""
+    return requests.post(url, headers=_HEADERS, data=urlencode({'update': update}))
+
+
 def sparql_update(repo, update):
     """Executa um SPARQL UPDATE (INSERT/DELETE) no repositório."""
     url = resolve_fuseki_endpoint(repo) + '/' + load_config().get('update')
-    return requests.post(url, headers=_HEADERS, data=urlencode({'update': update}))
+    return atualizar_endpoint(url, update)
 
 
 def resposta_fuseki(response, sucesso=None):

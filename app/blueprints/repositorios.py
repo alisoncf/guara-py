@@ -1,12 +1,16 @@
 import os
+
+import requests
 from flask import Blueprint, request, jsonify, current_app
 from werkzeug.utils import secure_filename
-import requests
-from ..consultas import get_sparq_repo, get_prefix, slugificar
+
+from ..consultas import get_sparq_repo, slugificar
 from ..config_loader import load_config
-from urllib.parse import urlencode
 from ..blueprints.auth import token_required
-from ..fuseki_utils import resolve_fuseki_endpoint, consultar_endpoint, resposta_fuseki, erro_requisicao
+from ..fuseki_utils import (
+    consultar_endpoint, atualizar_endpoint, sparql_update,
+    resposta_fuseki, erro_requisicao,
+)
 from .sparql_escape import escapar_literal_sparql
 
 repo_app = Blueprint('repo_app', __name__)
@@ -33,8 +37,7 @@ def seed_classe_acervo(uri_valor):
     repositório - sem ela, /classapi/adicionar_classe fica travado (exige
     'subclassof', ou seja, sempre precisa de uma classe-mãe já existente)
     e /fis/create também (exige 'colecao' apontando pra uma classe)."""
-    sparqapi_url = resolve_fuseki_endpoint(uri_valor) + '/' + load_config().get('update')
-    sparql_query = f"""
+    response = sparql_update(uri_valor, f"""
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
         PREFIX owl: <http://www.w3.org/2002/07/owl#>
@@ -44,13 +47,7 @@ def seed_classe_acervo(uri_valor):
                     rdfs:label "Acervo" ;
                     rdfs:comment "Classe geral para o acervo" .
         }}
-    """
-    headers = {
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'Accept': 'application/sparql-results+json,*/*;q=0.9',
-        'X-Requested-With': 'XMLHttpRequest'
-    }
-    response = requests.post(sparqapi_url, headers=headers, data=urlencode({'update': sparql_query}))
+    """)
     response.raise_for_status()
     return response
 
@@ -59,15 +56,9 @@ def remover_registro_repositorio(repo_uri):
     """Reverte o INSERT do registro do repositório em repositoriosamigos -
     usado quando um passo posterior (criar o dataset) falha, pra não
     deixar um repositório 'fantasma' listado sem dataset por trás."""
-    sparqapi_url = load_config().get('repo_update_url')
-    sparql_query = f"DELETE WHERE {{ <{repo_uri}> ?p ?o }}"
-    headers = {
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'Accept': 'application/sparql-results+json,*/*;q=0.9',
-        'X-Requested-With': 'XMLHttpRequest'
-    }
     try:
-        requests.post(sparqapi_url, headers=headers, data=urlencode({'update': sparql_query}))
+        atualizar_endpoint(load_config().get('repo_update_url'),
+                           f"DELETE WHERE {{ <{repo_uri}> ?p ?o }}")
     except requests.exceptions.RequestException:
         pass
 
@@ -129,14 +120,13 @@ def create():
         slug = slugificar(data['uri'])
         uri_valor = f"{NAMESPACE_REPO}/{slug}"
         repo_uri = f"{NAMESPACE_REPO}/repositorios/{slug}"
-        sparqapi_url = load_config().get('repo_update_url')
 
         nome = escapar_literal_sparql(data['nome'])
         contato = escapar_literal_sparql(data['contato'])
         descricao = escapar_literal_sparql(data['descricao'])
         responsavel = escapar_literal_sparql(data['responsavel'])
 
-        # Montagem da query SPARQL de inserção
+        # Passo 1: cadastrar o repositório em repositoriosamigos.
         sparql_query = f"""
             PREFIX rpa:  <{NAMESPACE_REPO}/repositorios#>
             PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -150,21 +140,9 @@ def create():
                                 rpa:responsavel "{responsavel}" .
             }}
         """
-
-        headers = {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'Accept': 'application/sparql-results+json,*/*;q=0.9',
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-        data_envio = {'update': sparql_query}
-        encoded_data = urlencode(data_envio)
-
-        # Enviar a query SPARQL para o endpoint de atualização
-        response = requests.post(
-            sparqapi_url, headers=headers, data=encoded_data)
-
+        response = atualizar_endpoint(load_config().get('repo_update_url'), sparql_query)
         if response.status_code != 200:
-            return jsonify({"error": response.status_code, "message": response.text}), response.status_code
+            return resposta_fuseki(response)
 
         # Passo 2: criar o dataset de verdade no Fuseki para o conteúdo
         # deste repositório (o passo 1 só cadastra o nome/descrição).
@@ -192,17 +170,8 @@ def create():
 
         return jsonify({"message": "Repositório criado com sucesso", "uri": uri_valor, "slug": slug}), 200
 
-    except requests.exceptions.RequestException as e:
-        return jsonify({"error": "RequestException", "message": str(e)}), 500
-
-    except ValueError as e:
-        return jsonify({"error": "ValueError", "message": str(e)}), 400
-
-    except KeyError as e:
-        return jsonify({"error": "KeyError", "message": str(e)}), 400
-
     except Exception as e:
-        return jsonify({"error": "Exception", "message": str(e)}), 500
+        return erro_requisicao(e)
 
 
 @repo_app.route('/upload_avatar', methods=['POST'])
@@ -237,8 +206,7 @@ def upload_avatar():
         avatar_path = f"/uploadapi/midias/{slug}/{nome_arquivo}"
         uri_valor = f"{NAMESPACE_REPO}/{slug}"
 
-        sparqapi_url = load_config().get('repo_update_url')
-        sparql_update = f"""
+        sparql_query = f"""
             PREFIX rpa: <{NAMESPACE_REPO}/repositorios#>
             DELETE {{ ?repo rpa:avatar ?old }}
             INSERT {{ ?repo rpa:avatar "{escapar_literal_sparql(avatar_path)}" }}
@@ -247,20 +215,10 @@ def upload_avatar():
                 OPTIONAL {{ ?repo rpa:avatar ?old }}
             }}
         """
-        headers = {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'Accept': 'application/sparql-results+json,*/*;q=0.9',
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-        response = requests.post(sparqapi_url, headers=headers, data=urlencode({'update': sparql_update}))
-
-        if response.status_code != 200:
-            return jsonify({"error": response.status_code, "message": response.text}), response.status_code
-
-        return jsonify({"message": "Avatar atualizado com sucesso", "avatar": avatar_path}), 200
-
-    except requests.exceptions.RequestException as e:
-        return jsonify({"error": "RequestException", "message": str(e)}), 500
+        return resposta_fuseki(
+            atualizar_endpoint(load_config().get('repo_update_url'), sparql_query),
+            {"message": "Avatar atualizado com sucesso", "avatar": avatar_path},
+        )
 
     except Exception as e:
-        return jsonify({"error": "Exception", "message": str(e)}), 500
+        return erro_requisicao(e)
