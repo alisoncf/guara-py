@@ -52,12 +52,28 @@ def get_prefix():
     PREFIX cmg: <http://www.cmg.ueg.br/schema>
     PREFIX schema: <http://schema.org/>
     PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+    PREFIX wgs84: <http://www.w3.org/2003/01/geo/wgs84_pos#>
+    PREFIX gv: <https://guara.ueg.br/vocabulario#>
     PREFIX owl: <http://www.w3.org/2002/07/owl#> """
 
 
 def get_sparq_dim():
+    # Dados básicos de cada dimensão vêm com SAMPLE: cada um tem no máximo
+    # um valor, e assim propriedades ausentes não multiplicam as linhas.
+    # Coordenadas: wgs84 (atual) ou geo: (gravadas antes da etapa 1).
     return get_prefix() + f"""
-    SELECT DISTINCT ?obj ?titulo ?resumo ?descricao ?dimensao ?lat ?lon
+    SELECT ?obj ?titulo ?resumo ?descricao ?dimensao
+        (SAMPLE(?lat0) AS ?lat) (SAMPLE(?lon0) AS ?lon)
+        (SAMPLE(?dataNascimento0) AS ?dataNascimento)
+        (SAMPLE(?dataMorte0) AS ?dataMorte)
+        (SAMPLE(?apelido0) AS ?apelido)
+        (SAMPLE(?localNascimento0) AS ?localNascimento)
+        (SAMPLE(?localNascimentoTitulo0) AS ?localNascimentoTitulo)
+        (SAMPLE(?localMorte0) AS ?localMorte)
+        (SAMPLE(?localMorteTitulo0) AS ?localMorteTitulo)
+        (SAMPLE(?inicio0) AS ?inicio)
+        (SAMPLE(?fim0) AS ?fim)
+        (SAMPLE(?periodicidade0) AS ?periodicidade)
         (GROUP_CONCAT(DISTINCT ?colecao; SEPARATOR=", ") AS ?colecoes)
     WHERE {{
         ?obj a ?dimensao .
@@ -65,10 +81,28 @@ def get_sparq_dim():
         ?obj dc:title ?titulo.
         ?obj dc:abstract ?resumo.
         OPTIONAL {{ ?obj dc:description ?descricao . }}
-        OPTIONAL {{ ?obj obj:tipoFisico ?tipo. }}
         OPTIONAL {{ ?obj obj:colecao ?colecao. }}
-        OPTIONAL {{ ?obj geo:lat ?lat. }}
-        OPTIONAL {{ ?obj geo:lon ?lon. }}
+        OPTIONAL {{ ?obj wgs84:lat ?latW. }}
+        OPTIONAL {{ ?obj geo:lat ?latG. }}
+        BIND(COALESCE(?latW, ?latG) AS ?lat0)
+        OPTIONAL {{ ?obj wgs84:long ?lonW. }}
+        OPTIONAL {{ ?obj geo:lon ?lonG. }}
+        OPTIONAL {{ ?obj geo:long ?lonG2. }}
+        BIND(COALESCE(?lonW, ?lonG, ?lonG2) AS ?lon0)
+        OPTIONAL {{ ?obj obj:dataNascimento ?dataNascimento0. }}
+        OPTIONAL {{ ?obj obj:dataMorte ?dataMorte0. }}
+        OPTIONAL {{ ?obj obj:alcunha ?apelido0. }}
+        OPTIONAL {{
+            ?obj schema:birthPlace ?localNascimento0.
+            OPTIONAL {{ ?localNascimento0 dc:title ?localNascimentoTitulo0. }}
+        }}
+        OPTIONAL {{
+            ?obj schema:deathPlace ?localMorte0.
+            OPTIONAL {{ ?localMorte0 dc:title ?localMorteTitulo0. }}
+        }}
+        OPTIONAL {{ ?obj schema:startDate ?inicio0. }}
+        OPTIONAL {{ ?obj schema:endDate ?fim0. }}
+        OPTIONAL {{ ?obj gv:periodicidade ?periodicidade0. }}
         FILTER (
             CONTAINS({sparql_sem_acento('STR(?obj)')}, %keyword_normalizado%) ||
             CONTAINS({sparql_sem_acento('STR(?titulo)')}, %keyword_normalizado%) ||
@@ -76,7 +110,7 @@ def get_sparq_dim():
             CONTAINS({sparql_sem_acento('STR(?descricao)')}, %keyword_normalizado%)
         )
     }}
-    GROUP BY ?obj ?titulo ?resumo ?descricao ?dimensao ?lat ?lon
+    GROUP BY ?obj ?titulo ?resumo ?descricao ?dimensao
     ORDER BY ?dimensao ?titulo
             """
 def get_sparq_all():

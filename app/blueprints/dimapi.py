@@ -9,6 +9,12 @@ from app.fuseki_utils import (
     sparql_select, sparql_update, resposta_fuseki, erro_requisicao,
     prefixo_repo, termo_recurso,
 )
+from app.vocabulario import (
+    OBJ, SCHEMA, WGS84, GEOSPARQL, GV, VocabularioInvalido,
+    converter_data, converter_numero, literal_tipado,
+    preparar_valores, operacoes_valores,
+)
+from rdflib.namespace import XSD
 
 dimapi_app = Blueprint('dimapi_app', __name__)
 
@@ -32,10 +38,122 @@ def _literal(valor):
     return '"' + escapar_literal_sparql(valor) + '"'
 
 
+# ---------------------------------------------------------------------------
+# Dados básicos de cada dimensão
+#
+# Campo do JSON -> (dimensões em que vale, propriedade, tipo de valor).
+# "coordenadas" ("lat, lon") é tratado à parte: vira wgs84:lat e
+# wgs84:long. Campo ausente no JSON mantém o valor gravado; campo presente
+# e vazio apaga.
+# ---------------------------------------------------------------------------
+
+CAMPOS_BASICOS = {
+    'dataNascimento': ({'Pessoa'}, OBJ.dataNascimento, 'data'),
+    'dataMorte': ({'Pessoa'}, OBJ.dataMorte, 'data'),
+    'apelido': ({'Pessoa'}, OBJ.alcunha, 'texto'),
+    'localNascimento': ({'Pessoa'}, SCHEMA.birthPlace, 'lugar'),
+    'localMorte': ({'Pessoa'}, SCHEMA.deathPlace, 'lugar'),
+    'inicio': ({'Tempo', 'Evento'}, SCHEMA.startDate, 'data'),
+    'fim': ({'Tempo', 'Evento'}, SCHEMA.endDate, 'data'),
+    'periodicidade': ({'Evento'}, GV.periodicidade, 'periodicidade'),
+}
+PROPRIEDADES_COORDENADAS = [WGS84.lat, WGS84.long, GEOSPARQL.lat, GEOSPARQL.lon, GEOSPARQL.long]
+
+PERIODICIDADES = {'unica': 'Única', 'única': 'Única', 'semanal': 'Semanal',
+                  'mensal': 'Mensal', 'anual': 'Anual'}
+
+DIMENSAO_POR_URI = {str(OBJ[n]): n for n in ('Pessoa', 'Lugar', 'Tempo', 'Evento')}
+
+
+def _dimensao(tipo):
+    """`tipo` do JSON ({tipo, uri}, URI ou nome) -> (nome, URI)."""
+    if isinstance(tipo, dict):
+        tipo = tipo.get('uri') or tipo.get('tipo') or ''
+    tipo = str(tipo or '').strip()
+    if tipo in DIMENSAO_POR_URI:
+        return DIMENSAO_POR_URI[tipo], tipo
+    uri = DIMENSOES_VALIDAS.get(tipo.lower())
+    if uri:
+        nome = uri.split(':')[-1]
+        return nome, str(OBJ[nome])
+    raise VocabularioInvalido(
+        f"Tipo de dimensão inválido: '{tipo}'. Use Pessoa, Lugar, Tempo ou Evento.")
+
+
 def _coordenadas(texto):
-    """'lat, lon' -> (lat, lon). Levanta ValueError se mal formatado."""
-    lat, lon = texto.split(',')
-    return lat.strip(), lon.strip()
+    """'lat, lon' -> (lat, lon) já validados."""
+    partes = texto.split(',')
+    if len(partes) != 2:
+        raise VocabularioInvalido(
+            f"Coordenadas inválidas: '{texto}'. Use 'latitude, longitude' (ex.: -16.68, -49.25).")
+    lat = converter_numero(partes[0], -90, 90)
+    lon = converter_numero(partes[1], -180, 180)
+    return lat, lon
+
+
+def _confirmar_lugar(repo, valor):
+    """URI (ou id) de um Lugar do repositório -> termo SPARQL. Levanta
+    VocabularioInvalido se não for um Lugar cadastrado."""
+    termo = termo_recurso(valor)
+    resposta = sparql_select(repo, f"""{get_prefix()}
+        {prefixo_repo(repo)}
+        ASK {{ {termo} a obj:Lugar . }}
+    """)
+    resposta.raise_for_status()
+    if not resposta.json().get('boolean'):
+        raise VocabularioInvalido(f"'{valor}' não é um Lugar cadastrado neste repositório.")
+    return termo
+
+
+def _termo_basico(repo, tipo_valor, texto):
+    if tipo_valor == 'data':
+        return literal_tipado(*converter_data(texto))
+    if tipo_valor == 'lugar':
+        return _confirmar_lugar(repo, texto)
+    if tipo_valor == 'periodicidade':
+        valor = PERIODICIDADES.get(texto.lower())
+        if not valor:
+            raise VocabularioInvalido(
+                f"Periodicidade inválida: '{texto}'. Use Única, Semanal, Mensal ou Anual.")
+        return _literal(valor)
+    return _literal(texto)
+
+
+def _dados_basicos(data, dimensao, repo):
+    """Devolve (propriedades a apagar, triplas a inserir sem o sujeito).
+
+    Propriedades de outras dimensões são sempre apagadas: limpam o que
+    sobrou de uma troca de tipo.
+    """
+    apagar, inserir = [], []
+    for campo, (dimensoes, propriedade, tipo_valor) in CAMPOS_BASICOS.items():
+        texto = '' if data.get(campo) is None else str(data.get(campo)).strip()
+        if dimensao not in dimensoes:
+            if texto:
+                raise VocabularioInvalido(f"O campo '{campo}' não vale para {dimensao}.")
+            apagar.append(propriedade)
+            continue
+        if campo not in data:
+            continue
+        apagar.append(propriedade)
+        if texto:
+            try:
+                inserir.append(f'<{propriedade}> {_termo_basico(repo, tipo_valor, texto)}')
+            except VocabularioInvalido as e:
+                raise VocabularioInvalido(f'{campo}: {e}')
+
+    texto = str(data.get('coordenadas') or '').strip()
+    if dimensao != 'Lugar':
+        if texto:
+            raise VocabularioInvalido(f"O campo 'coordenadas' não vale para {dimensao}.")
+        apagar.extend(PROPRIEDADES_COORDENADAS)
+    elif 'coordenadas' in data:
+        apagar.extend(PROPRIEDADES_COORDENADAS)
+        if texto:
+            lat, lon = _coordenadas(texto)
+            inserir.append(f'<{WGS84.lat}> {literal_tipado(lat, str(XSD.decimal))}')
+            inserir.append(f'<{WGS84.long}> {literal_tipado(lon, str(XSD.decimal))}')
+    return apagar, inserir
 
 
 @dimapi_app.route('/list', methods=['GET', 'POST'])
@@ -99,36 +217,34 @@ def create():
                 return jsonify({"error": "Invalid input", "message": f"Expected JSON with '{field}' field"}), 400
 
         repo = data['repository']
-        tipo = validar_uri_sparql(data['tipo']['uri'])
+        dimensao, tipo = _dimensao(data['tipo'])
         object_id = str(uuid.uuid4())
+        sujeito = f':{object_id}'
 
-        coord = ''
-        if data.get('coordenadas'):
-            lat, lon = _coordenadas(data['coordenadas'])
-            coord = f'geo:lat {_literal(lat)}; geo:lon {_literal(lon)};'
+        _, basicos = _dados_basicos(data, dimensao, repo)
+        pares = preparar_valores(data.get('vocabulario'), [tipo])
 
         tem_relacao_part = f':temRelacao {", ".join(f"<{validar_uri_sparql(r)}>" for r in data["temRelacao"])}' if data.get("temRelacao") else ''
         associated_media_part = f'schema:associatedMedia {", ".join(f"<{validar_uri_sparql(u)}>" for u in data["associatedMedia"])}' if data.get("associatedMedia") else ''
 
         parts = [
+            f'rdf:type <{tipo}>',
+            'rdf:type obj:ObjetoDimensional',
+            f'obj:dimensao <{tipo}>',
             f'dc:description {_literal(data["descricao"])}',
             f'dc:abstract {_literal(data["resumo"])}',
             f'dc:title {_literal(data["titulo"])}',
             tem_relacao_part,
             associated_media_part,
-        ]
+        ] + basicos
         parts_joined = ' ;\n                '.join(p for p in parts if p.strip())
 
+        operacoes = [f"""INSERT DATA {{
+                {sujeito} {parts_joined} .
+            }}"""] + operacoes_valores(sujeito, pares)
         sparql_query = f"""{get_prefix()}
             {prefixo_repo(repo)}
-            INSERT DATA {{
-                :{object_id} rdf:type <{tipo}> ;
-                rdf:type obj:ObjetoDimensional ;
-                {coord}
-                obj:dimensao <{tipo}> ;
-                {parts_joined} .
-            }}
-        """
+            """ + ' ;\n'.join(operacoes)
         return resposta_fuseki(
             sparql_update(repo, sparql_query),
             {"message": "Objeto digital adicionado com sucesso", "id": object_id},
@@ -141,6 +257,9 @@ def create():
 @dimapi_app.route('/update', methods=['PUT', 'POST'])
 @token_required
 def update():
+    """Atualiza título, resumo, descrição, tipo de dimensão, dados básicos
+    e valores do vocabulário. Trocar o tipo apaga os dados básicos que não
+    valem para o novo tipo."""
     try:
         data = request.get_json()
         required_fields = ['descricao', 'titulo', 'resumo', 'id', 'repository', 'tipo']
@@ -151,51 +270,45 @@ def update():
         repo = data['repository']
         object_id = data['id']
         objeto_uri = termo_recurso(object_id)
+        dimensao, tipo = _dimensao(data['tipo'])
 
-        delete_block = f"""
-            {objeto_uri} dc:description ?oldDescription ;
-                dc:title ?oldTitle ;
-                dc:abstract ?oldAbstract .
-        """
-        insert_block = f"""
-            {objeto_uri}
-                dc:description {_literal(data['descricao'])} ;
-                dc:abstract {_literal(data['resumo'])} ;
-                dc:title {_literal(data['titulo'])} ;
-        """
-        where_block = f"""
-            OPTIONAL {{ {objeto_uri} dc:description ?oldDescription . }}
-            OPTIONAL {{ {objeto_uri} dc:title ?oldTitle . }}
-            OPTIONAL {{ {objeto_uri} dc:abstract ?oldAbstract . }}
-        """
+        apagar, basicos = _dados_basicos(data, dimensao, repo)
+        pares = preparar_valores(data.get('vocabulario'), [tipo])
 
-        if data.get('coordenadas'):
-            try:
-                lat, lon = _coordenadas(data['coordenadas'])
-                # geo:lon (e não geo:long): é o que o create grava e o
-                # que a listagem (get_sparq_dim) lê. Versões antigas
-                # gravavam geo:long; ele é removido aqui também.
-                delete_block += f"""
-                    {objeto_uri} geo:lat ?oldLat ; geo:lon ?oldLon ; geo:long ?oldLong .
-                """
-                insert_block += f"""
-                    geo:lat {_literal(lat)} ;
-                    geo:lon {_literal(lon)} .
-                """
-                where_block += f"""
-                    OPTIONAL {{ {objeto_uri} geo:lat ?oldLat . }}
-                    OPTIONAL {{ {objeto_uri} geo:lon ?oldLon . }}
-                    OPTIONAL {{ {objeto_uri} geo:long ?oldLong . }}
-                """
-            except ValueError:
-                pass  # coordenadas mal formatadas: atualiza o resto
+        principal = f"""DELETE {{
+                {objeto_uri} dc:description ?oldDescription .
+                {objeto_uri} dc:abstract ?oldAbstract .
+                {objeto_uri} dc:title ?oldTitle .
+                {objeto_uri} rdf:type ?oldDimensao .
+                {objeto_uri} obj:dimensao ?oldDimensaoProp .
+            }}
+            INSERT {{
+                {objeto_uri} dc:description {_literal(data['descricao'])} ;
+                    dc:abstract {_literal(data['resumo'])} ;
+                    dc:title {_literal(data['titulo'])} ;
+                    rdf:type <{tipo}> ;
+                    rdf:type obj:ObjetoDimensional ;
+                    obj:dimensao <{tipo}> .
+            }}
+            WHERE {{
+                OPTIONAL {{ {objeto_uri} dc:description ?oldDescription . }}
+                OPTIONAL {{ {objeto_uri} dc:abstract ?oldAbstract . }}
+                OPTIONAL {{ {objeto_uri} dc:title ?oldTitle . }}
+                OPTIONAL {{
+                    {objeto_uri} rdf:type ?oldDimensao .
+                    FILTER(?oldDimensao IN (obj:Pessoa, obj:Lugar, obj:Tempo, obj:Evento))
+                }}
+                OPTIONAL {{ {objeto_uri} obj:dimensao ?oldDimensaoProp . }}
+            }}"""
+        operacoes = [principal]
+        operacoes += [f'DELETE WHERE {{ {objeto_uri} <{p}> ?valorAntigo . }}' for p in apagar]
+        if basicos:
+            operacoes.append('INSERT DATA { ' + objeto_uri + ' ' + ' ;\n    '.join(basicos) + ' . }')
+        operacoes += operacoes_valores(objeto_uri, pares)
 
         sparql_query = f"""{get_prefix()}
 {prefixo_repo(repo)}
-DELETE {{ {delete_block} }}
-INSERT {{ {insert_block} }}
-WHERE {{ {where_block} }}
-"""
+""" + ' ;\n'.join(operacoes)
         return resposta_fuseki(
             sparql_update(repo, sparql_query),
             {"message": "Objeto atualizado com sucesso", "id": object_id},

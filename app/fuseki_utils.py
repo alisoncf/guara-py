@@ -81,7 +81,12 @@ def resposta_fuseki(response, sucesso=None):
 
 
 def erro_requisicao(e):
-    """Resposta padrão para exceções nas rotas que falam com o Fuseki."""
+    """Resposta padrão para exceções nas rotas que falam com o Fuseki.
+    Uma exceção com atributo `status` (ex.: VocabularioIndisponivel, 503)
+    usa esse status."""
+    status = getattr(e, 'status', None)
+    if isinstance(status, int):
+        return jsonify({"error": type(e).__name__, "message": str(e)}), status
     if isinstance(e, (KeyError, TypeError, ValueError)):
         return jsonify({"error": type(e).__name__, "message": str(e)}), 400
     return jsonify({"error": type(e).__name__, "message": str(e)}), 500
