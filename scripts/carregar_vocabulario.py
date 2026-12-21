@@ -63,11 +63,14 @@ def autenticacao():
 
 
 def ler_dataset():
-    """Grafo atual do dataset, ou None se ele não existir."""
-    resposta = requests.post(f'{base_fuseki()}/{DATASET}/query',
-                             data={'query': 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }'},
-                             headers={'Accept': 'text/turtle'}, auth=autenticacao())
-    if resposta.status_code == 404:
+    """Grafo atual do dataset, ou None se ele não existir.
+
+    Usa GET: para um dataset que não existe, o Fuseki repassa a requisição
+    à interface web, que responde 404 ao GET mas 405 ao POST."""
+    resposta = requests.get(f'{base_fuseki()}/{DATASET}/query',
+                            params={'query': 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }'},
+                            headers={'Accept': 'text/turtle'}, auth=autenticacao())
+    if resposta.status_code in (404, 405):
         return None
     resposta.raise_for_status()
     grafo = Graph()
