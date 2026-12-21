@@ -61,6 +61,9 @@ def get_sparq_dim():
     # Dados básicos de cada dimensão vêm com SAMPLE: cada um tem no máximo
     # um valor, e assim propriedades ausentes não multiplicam as linhas.
     # Coordenadas: wgs84 (atual) ou geo: (gravadas antes da etapa 1).
+    # Nascimento, morte, início, fim e periodicidade: termos obj: (atuais)
+    # ou os da primeira versão da etapa 1 (schema:, gv:), até a migração.
+    # Lugar maior: a relação central obj:onde entre lugares, só leitura.
     return get_prefix() + f"""
     SELECT ?obj ?titulo ?resumo ?descricao ?dimensao
         (SAMPLE(?lat0) AS ?lat) (SAMPLE(?lon0) AS ?lon)
@@ -74,6 +77,7 @@ def get_sparq_dim():
         (SAMPLE(?inicio0) AS ?inicio)
         (SAMPLE(?fim0) AS ?fim)
         (SAMPLE(?periodicidade0) AS ?periodicidade)
+        (SAMPLE(?lugarMaior0) AS ?lugarMaior)
         (GROUP_CONCAT(DISTINCT ?colecao; SEPARATOR=", ") AS ?colecoes)
     WHERE {{
         ?obj a ?dimensao .
@@ -93,16 +97,24 @@ def get_sparq_dim():
         OPTIONAL {{ ?obj obj:dataMorte ?dataMorte0. }}
         OPTIONAL {{ ?obj obj:alcunha ?apelido0. }}
         OPTIONAL {{
-            ?obj schema:birthPlace ?localNascimento0.
+            ?obj obj:localNascimento|schema:birthPlace ?localNascimento0.
             OPTIONAL {{ ?localNascimento0 dc:title ?localNascimentoTitulo0. }}
         }}
         OPTIONAL {{
-            ?obj schema:deathPlace ?localMorte0.
+            ?obj obj:localMorte|schema:deathPlace ?localMorte0.
             OPTIONAL {{ ?localMorte0 dc:title ?localMorteTitulo0. }}
         }}
-        OPTIONAL {{ ?obj schema:startDate ?inicio0. }}
-        OPTIONAL {{ ?obj schema:endDate ?fim0. }}
-        OPTIONAL {{ ?obj gv:periodicidade ?periodicidade0. }}
+        OPTIONAL {{ ?obj obj:dataInicio|schema:startDate ?inicio0. }}
+        OPTIONAL {{ ?obj obj:dataFim|schema:endDate ?fim0. }}
+        OPTIONAL {{ ?obj obj:periodicidade|gv:periodicidade ?periodicidade0. }}
+        OPTIONAL {{
+            SELECT ?obj (GROUP_CONCAT(DISTINCT ?lugarMaiorTitulo; SEPARATOR="; ") AS ?lugarMaior0)
+            WHERE {{
+                ?obj a obj:Lugar ; obj:onde ?lugarMaiorUri .
+                ?lugarMaiorUri a obj:Lugar ; dc:title ?lugarMaiorTitulo .
+            }}
+            GROUP BY ?obj
+        }}
         FILTER (
             CONTAINS({sparql_sem_acento('STR(?obj)')}, %keyword_normalizado%) ||
             CONTAINS({sparql_sem_acento('STR(?titulo)')}, %keyword_normalizado%) ||

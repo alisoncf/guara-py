@@ -10,6 +10,29 @@ from app.fuseki_utils import (
 
 relationapi_app = Blueprint('relationapi_app', __name__)
 
+ONDE = 'http://guara.ueg.br/ontologias/v1/objetos#onde'
+
+
+def _conferir_lugar_maior(repo, objeto, termo_valor):
+    """obj:onde entre dois lugares quer dizer "está contido em". Recusa
+    (ValueError -> 400) um lugar dentro de si mesmo ou um ciclo: o lugar
+    maior não pode estar contido, direta ou indiretamente, no lugar menor."""
+    resposta = sparql_select(repo, f"""{get_prefix()}
+        {prefixo_repo(repo)}
+        SELECT ?mesmo ?ciclo WHERE {{
+            {objeto} a obj:Lugar . {termo_valor} a obj:Lugar .
+            BIND({objeto} = {termo_valor} AS ?mesmo)
+            BIND(EXISTS {{ {termo_valor} obj:onde* {objeto} }} AS ?ciclo)
+        }}""")
+    resposta.raise_for_status()
+    linhas = resposta.json()['results']['bindings']
+    if not linhas:
+        return  # não são dois lugares: onde comum
+    if linhas[0]['ciclo']['value'] == 'true':
+        if linhas[0]['mesmo']['value'] == 'true':
+            raise ValueError('Um lugar não pode estar contido em si mesmo.')
+        raise ValueError('Esse lugar já está contido no lugar atual: a ligação formaria um ciclo.')
+
 
 def _campos_obrigatorios(data, campos):
     for campo in campos:
@@ -89,6 +112,9 @@ def add():
             termo_valor = f"<{validar_uri_sparql(valor)}>"
         else:
             termo_valor = f'"{escapar_literal_sparql(valor)}"'
+
+        if propriedade == ONDE and termo_valor.startswith('<'):
+            _conferir_lugar_maior(repo, objeto, termo_valor)
 
         sparql_query = f"""{get_prefix()}
             {prefixo_repo(repo)}

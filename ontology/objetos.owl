@@ -88,7 +88,9 @@ xsd:duration rdf:type rdfs:Datatype .
 ###  http://guara.ueg.br/ontologias/v1/objetos#onde
 :onde rdf:type owl:ObjectProperty ;
       rdfs:domain :ObjetoDigital ;
-      rdfs:range :Lugar .
+      rdfs:range :Lugar ;
+      rdfs:label "onde"@pt ;
+      rdfs:comment "Relação central: liga um objeto ao lugar a que ele se refere. Entre dois lugares, significa \"está contido em\" (Igreja do Rosário onde Cidade de Goiás onde Goiás); obj:onde+ percorre a cadeia de lugares maiores."@pt .
 
 
 ###  http://guara.ueg.br/ontologias/v1/objetos#oque
@@ -510,8 +512,8 @@ schema:associatedMedia rdf:type owl:ObjectProperty ;
              rdfs:comment "Obsoleta: use wgs84:lat e wgs84:long."@pt .
 
 :dataEvento owl:deprecated true ;
-            rdfs:seeAlso schema:startDate ;
-            rdfs:comment "Obsoleta: use schema:startDate e schema:endDate."@pt .
+            rdfs:seeAlso :dataInicio ;
+            rdfs:comment "Obsoleta: use obj:dataInicio e obj:dataFim."@pt .
 
 
 #################################################################
@@ -523,3 +525,44 @@ schema:associatedMedia rdf:type owl:ObjectProperty ;
 :dataNascimento rdfs:label "data de nascimento"@pt .
 :dataMorte rdfs:label "data de morte"@pt .
 :alcunha rdfs:label "apelido"@pt .
+
+
+#################################################################
+#    Dados básicos de Pessoa, Tempo e Evento
+#    Termos da microontologia. A equivalência com o schema.org fica
+#    declarada para quem consome os dados de fora; o Guará grava só os
+#    termos obj:. Datas aceitam ano (xsd:gYear), ano e mês
+#    (xsd:gYearMonth) ou data completa (xsd:date).
+#################################################################
+
+:localNascimento rdf:type owl:ObjectProperty ;
+                 rdfs:subPropertyOf :onde ;
+                 owl:equivalentProperty schema:birthPlace ;
+                 rdfs:domain :Pessoa ;
+                 rdfs:range :Lugar ;
+                 rdfs:label "local de nascimento"@pt ;
+                 rdfs:comment "Lugar onde a pessoa nasceu. Especializa obj:onde."@pt .
+
+:localMorte rdf:type owl:ObjectProperty ;
+            rdfs:subPropertyOf :onde ;
+            owl:equivalentProperty schema:deathPlace ;
+            rdfs:domain :Pessoa ;
+            rdfs:range :Lugar ;
+            rdfs:label "local de morte"@pt ;
+            rdfs:comment "Lugar onde a pessoa morreu. Especializa obj:onde."@pt .
+
+:dataInicio rdf:type owl:DatatypeProperty ;
+            owl:equivalentProperty schema:startDate ;
+            rdfs:label "início"@pt ;
+            rdfs:comment "Início de um Tempo ou de um Evento."@pt .
+
+:dataFim rdf:type owl:DatatypeProperty ;
+         owl:equivalentProperty schema:endDate ;
+         rdfs:label "fim"@pt ;
+         rdfs:comment "Fim de um Tempo ou de um Evento."@pt .
+
+:periodicidade rdf:type owl:DatatypeProperty ;
+               rdfs:domain :Evento ;
+               rdfs:range xsd:string ;
+               rdfs:label "periodicidade"@pt ;
+               rdfs:comment "Com que frequência o evento se repete: Única, Semanal, Mensal, Semestral, Anual, Bienal ou Irregular. Vazio quando não se aplica."@pt .
