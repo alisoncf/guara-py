@@ -19,6 +19,7 @@ from app.blueprints.relationapi import relationapi_app
 from app.blueprints.iaapi import iaapi_app
 from app.blueprints.recomendacao_app import recomendacao_app
 from app.blueprints.sparql_publico import sparql_publico_app
+from app.blueprints.vocabularioapi import vocabularioapi_app
 
 
 def create_app():
@@ -57,6 +58,7 @@ def create_app():
     app.register_blueprint(iaapi_app, url_prefix='/ia')
     app.register_blueprint(recomendacao_app, url_prefix='/recomendacao')
     app.register_blueprint(sparql_publico_app, url_prefix='/sparql')
+    app.register_blueprint(vocabularioapi_app, url_prefix='/vocabulario')
 
     
     

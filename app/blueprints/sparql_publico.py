@@ -19,7 +19,7 @@ exigem login), mas com várias camadas de proteção:
 
 2. Sem "injection" / SSRF / vazamento de outros datasets:
    - o dataset vem da URL e precisa ser o slug de um repositório
-     cadastrado em ``repositoriosamigos`` (allowlist). ``usuarios`` (que
+     cadastrado em ``repositoriosamigos`` ou o ``vocabulario`` (allowlist). ``usuarios`` (que
      guarda hashes de senha) e ``repositoriosamigos`` são sempre negados;
    - ``SERVICE`` (consulta federada: faria o Fuseki abrir conexões HTTP
      para qualquer endereço) e ``FROM`` / ``FROM NAMED`` são rejeitados.
@@ -91,6 +91,9 @@ CONFIAR_X_FORWARDED_FOR = _cfg('CONFIAR_X_FORWARDED_FOR', 0) == 1
 CACHE_REPOSITORIOS_SEGUNDOS = 300
 
 DATASETS_PROIBIDOS = {'usuarios', 'repositoriosamigos'}
+# Datasets públicos que não são repositórios: o vocabulário compartilhado
+# (perfis SHACL dos tipos de objeto).
+DATASETS_EXTRAS = {'vocabulario'}
 _SLUG_VALIDO = re.compile(r'^[A-Za-z0-9_-]{1,100}$')
 
 FORMATOS_RESULTADO = (  # SELECT / ASK
@@ -175,6 +178,7 @@ def _slugs_permitidos():
         if _SLUG_VALIDO.match(slug) and slug not in DATASETS_PROIBIDOS:
             slugs.add(slug)
 
+    slugs |= DATASETS_EXTRAS
     with _cache_lock:
         _cache_repos['slugs'] = slugs
         _cache_repos['expira'] = time.monotonic() + CACHE_REPOSITORIOS_SEGUNDOS

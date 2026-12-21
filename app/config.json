@@ -4,6 +4,7 @@
     "user_query_url": "{{FUSEKI_BASE_URL}}/usuarios/query",
     "repo_update_url": "{{FUSEKI_BASE_URL}}/repositoriosamigos/update",
     "repo_query_url": "{{FUSEKI_BASE_URL}}/repositoriosamigos/query",
+    "vocabulario_query_url": "{{FUSEKI_BASE_URL}}/vocabulario/query",
     "prefix_base_class": "http://guara.ueg.br/ontologias/v1/classdef#",
     "prefix_base_obj": "http://guara.ueg.br/ontologias/v1/objetos#",
     "prefix_base_repo": "http://guara.ueg.br/ontologias/v1/repositoriosamigos#",

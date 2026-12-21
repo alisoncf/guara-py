@@ -1,0 +1,261 @@
+# Vocabulário do Guará: perfis de cada tipo de objeto.
+#
+# Cada tipo de objeto (os 5 tipos físicos e as 4 dimensões) tem um perfil
+# SHACL (sh:NodeShape) que lista os campos da aba "Outros dados". Um campo
+# (sh:PropertyShape) diz qual propriedade é gravada no objeto, com nome,
+# ajuda, tipo de valor e ordem no formulário.
+#
+# Este arquivo é a fonte da verdade na etapa 1: para mudar o vocabulário,
+# edite-o e rode `python scripts/carregar_vocabulario.py` (simulação) e
+# depois com `--apply`, que substitui o conteúdo do dataset `vocabulario`
+# do Fuseki.
+#
+# Tipos de valor reconhecidos pela API (sh:datatype do campo):
+#   xsd:string   -> texto (gv:multilinha true para texto longo)
+#   xsd:date     -> data; aceita AAAA, AAAA-MM ou AAAA-MM-DD e grava como
+#                   xsd:gYear, xsd:gYearMonth ou xsd:date
+#   xsd:decimal  -> número
+#   xsd:duration -> duração; o curador digita 01:20:00 e é gravado PT1H20M
+#
+# Subtipos (ex.: Filme dentro de Imagético-sonoro) entram com
+# `gv:Filme rdfs:subClassOf obj:ImageticoSonoro` e um perfil próprio: o
+# formulário junta os campos do tipo e os dos tipos acima dele.
+
+@prefix gv:     <https://guara.ueg.br/vocabulario#> .
+@prefix obj:    <http://guara.ueg.br/ontologias/v1/objetos#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<https://guara.ueg.br/vocabulario> a owl:Ontology ;
+    rdfs:label "Vocabulário do Guará"@pt ;
+    rdfs:comment "Perfis de aplicação (SHACL) dos tipos de objeto do Guará."@pt .
+
+#################################################################
+#    Termos próprios do vocabulário
+#################################################################
+
+gv:situacao a owl:AnnotationProperty ;
+    rdfs:label "situação"@pt ;
+    rdfs:comment "\"ativo\" ou \"inativo\". Perfil ou campo inativo some do formulário; os valores já gravados continuam."@pt .
+
+gv:multilinha a owl:AnnotationProperty ;
+    rdfs:label "multilinha"@pt ;
+    rdfs:comment "true quando o campo é um texto longo."@pt .
+
+#################################################################
+#    Propriedades do Guará usadas nos perfis
+#    (as de objetos.owl, como obj:duracao, são descritas lá)
+#################################################################
+
+gv:isbn a owl:DatatypeProperty ;
+    rdfs:label "ISBN"@pt ;
+    rdfs:range xsd:string .
+
+gv:editora a owl:DatatypeProperty ;
+    rdfs:label "editora"@pt ;
+    rdfs:range xsd:string .
+
+gv:sitioArqueologico a owl:DatatypeProperty ;
+    rdfs:label "sítio arqueológico"@pt ;
+    rdfs:range xsd:string .
+
+gv:periodoHistorico a owl:DatatypeProperty ;
+    rdfs:label "período histórico"@pt ;
+    rdfs:range xsd:string .
+
+gv:numeroTombo a owl:DatatypeProperty ;
+    rdfs:label "número de tombo"@pt ;
+    rdfs:range xsd:string .
+
+gv:dataProducao a owl:DatatypeProperty ;
+    rdfs:label "data de produção"@pt ;
+    rdfs:comment "Data em que o objeto foi produzido (não a data do cadastro)."@pt ;
+    rdfs:range xsd:date .
+
+gv:tipologiaDocumental a owl:DatatypeProperty ;
+    rdfs:label "tipologia documental"@pt ;
+    rdfs:range xsd:string .
+
+gv:suporte a owl:DatatypeProperty ;
+    rdfs:label "suporte"@pt ;
+    rdfs:range xsd:string .
+
+gv:periodicidade a owl:DatatypeProperty ;
+    rdfs:label "periodicidade"@pt ;
+    rdfs:comment "Dado básico de Evento: Única, Semanal, Mensal ou Anual."@pt ;
+    rdfs:range xsd:string .
+
+#################################################################
+#    Perfis dos tipos físicos
+#################################################################
+
+gv:PerfilBibliotecario a sh:NodeShape ;
+    sh:targetClass obj:Bibliotecario ;
+    rdfs:label "Bibliográfico"@pt ;
+    gv:situacao "ativo" ;
+    sh:property gv:PerfilBibliotecario-isbn ,
+                gv:PerfilBibliotecario-editora .
+
+gv:PerfilBibliotecario-isbn a sh:PropertyShape ;
+    sh:path gv:isbn ;
+    sh:name "ISBN"@pt ;
+    sh:description "International Standard Book Number"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 1 ;
+    gv:situacao "ativo" .
+
+gv:PerfilBibliotecario-editora a sh:PropertyShape ;
+    sh:path gv:editora ;
+    sh:name "Editora"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 2 ;
+    gv:situacao "ativo" .
+
+gv:PerfilArqueologico a sh:NodeShape ;
+    sh:targetClass obj:Arqueologico ;
+    rdfs:label "Arqueológico"@pt ;
+    gv:situacao "ativo" ;
+    sh:property gv:PerfilArqueologico-sitioArqueologico ,
+                gv:PerfilArqueologico-periodoHistorico .
+
+gv:PerfilArqueologico-sitioArqueologico a sh:PropertyShape ;
+    sh:path gv:sitioArqueologico ;
+    sh:name "Sítio arqueológico"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 1 ;
+    gv:situacao "ativo" .
+
+gv:PerfilArqueologico-periodoHistorico a sh:PropertyShape ;
+    sh:path gv:periodoHistorico ;
+    sh:name "Período histórico"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 2 ;
+    gv:situacao "ativo" .
+
+gv:PerfilMuseologico a sh:NodeShape ;
+    sh:targetClass obj:Museologico ;
+    rdfs:label "Museológico"@pt ;
+    gv:situacao "ativo" ;
+    sh:property gv:PerfilMuseologico-numeroTombo ,
+                gv:PerfilMuseologico-periodoHistorico ,
+                gv:PerfilMuseologico-dataProducao .
+
+gv:PerfilMuseologico-numeroTombo a sh:PropertyShape ;
+    sh:path gv:numeroTombo ;
+    sh:name "Número de tombo"@pt ;
+    sh:description "Número de registro no livro de tombo da instituição"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 1 ;
+    gv:situacao "ativo" .
+
+gv:PerfilMuseologico-periodoHistorico a sh:PropertyShape ;
+    sh:path gv:periodoHistorico ;
+    sh:name "Período histórico"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 2 ;
+    gv:situacao "ativo" .
+
+gv:PerfilMuseologico-dataProducao a sh:PropertyShape ;
+    sh:path gv:dataProducao ;
+    sh:name "Data de produção"@pt ;
+    sh:description "Ano (AAAA), mês (AAAA-MM) ou data completa (AAAA-MM-DD)"@pt ;
+    sh:datatype xsd:date ;
+    sh:maxCount 1 ;
+    sh:order 3 ;
+    gv:situacao "ativo" .
+
+gv:PerfilArquivisticoDocumental a sh:NodeShape ;
+    sh:targetClass obj:ArquivisticoDocumental ;
+    rdfs:label "Arquivístico-documental"@pt ;
+    gv:situacao "ativo" ;
+    sh:property gv:PerfilArquivisticoDocumental-tipologiaDocumental ,
+                gv:PerfilArquivisticoDocumental-suporte .
+
+gv:PerfilArquivisticoDocumental-tipologiaDocumental a sh:PropertyShape ;
+    sh:path gv:tipologiaDocumental ;
+    sh:name "Tipologia documental"@pt ;
+    sh:description "Ex.: ofício, ata, certidão"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 1 ;
+    gv:situacao "ativo" .
+
+gv:PerfilArquivisticoDocumental-suporte a sh:PropertyShape ;
+    sh:path gv:suporte ;
+    sh:name "Suporte"@pt ;
+    sh:description "Ex.: papel, fita magnética, filme"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 2 ;
+    gv:situacao "ativo" .
+
+gv:PerfilImageticoSonoro a sh:NodeShape ;
+    sh:targetClass obj:ImageticoSonoro ;
+    rdfs:label "Imagético-sonoro"@pt ;
+    gv:situacao "ativo" ;
+    sh:property gv:PerfilImageticoSonoro-suporte ,
+                gv:PerfilImageticoSonoro-duracao ,
+                gv:PerfilImageticoSonoro-dataProducao .
+
+gv:PerfilImageticoSonoro-suporte a sh:PropertyShape ;
+    sh:path gv:suporte ;
+    sh:name "Suporte"@pt ;
+    sh:description "Ex.: película 16 mm, fita VHS, arquivo digital"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 1 ;
+    gv:situacao "ativo" .
+
+gv:PerfilImageticoSonoro-duracao a sh:PropertyShape ;
+    sh:path obj:duracao ;
+    sh:name "Duração"@pt ;
+    sh:description "Horas, minutos e segundos (01:20:00)"@pt ;
+    sh:datatype xsd:duration ;
+    sh:maxCount 1 ;
+    sh:order 2 ;
+    gv:situacao "ativo" .
+
+gv:PerfilImageticoSonoro-dataProducao a sh:PropertyShape ;
+    sh:path gv:dataProducao ;
+    sh:name "Data de produção"@pt ;
+    sh:description "Ano (AAAA), mês (AAAA-MM) ou data completa (AAAA-MM-DD)"@pt ;
+    sh:datatype xsd:date ;
+    sh:maxCount 1 ;
+    sh:order 3 ;
+    gv:situacao "ativo" .
+
+#################################################################
+#    Perfis das dimensões
+#    Os dados que definem cada dimensão (datas da Pessoa, coordenadas do
+#    Lugar, início e fim de Tempo e Evento) são dados básicos, gravados
+#    pelo /dim. Os perfis começam vazios, para campos complementares.
+#################################################################
+
+gv:PerfilPessoa a sh:NodeShape ;
+    sh:targetClass obj:Pessoa ;
+    rdfs:label "Pessoa"@pt ;
+    gv:situacao "ativo" .
+
+gv:PerfilLugar a sh:NodeShape ;
+    sh:targetClass obj:Lugar ;
+    rdfs:label "Lugar"@pt ;
+    gv:situacao "ativo" .
+
+gv:PerfilTempo a sh:NodeShape ;
+    sh:targetClass obj:Tempo ;
+    rdfs:label "Tempo"@pt ;
+    gv:situacao "ativo" .
+
+gv:PerfilEvento a sh:NodeShape ;
+    sh:targetClass obj:Evento ;
+    rdfs:label "Evento"@pt ;
+    gv:situacao "ativo" .
