@@ -26,3 +26,18 @@ def token_required(f):
         g.user_uri = usuario['uri']
         return f(*args, **kwargs)
     return decorated_function
+
+
+PERMISSAO_ADMIN = 'admin'
+
+
+def admin_required(f):
+    """Como token_required, mas só deixa passar usuários com permissão
+    'admin' (403 para os demais)."""
+    @wraps(f)
+    @token_required
+    def decorated_function(*args, **kwargs):
+        if g.usuario.get('permissao') != PERMISSAO_ADMIN:
+            return jsonify({'message': 'Apenas administradores podem fazer isso'}), 403
+        return f(*args, **kwargs)
+    return decorated_function

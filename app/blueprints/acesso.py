@@ -5,7 +5,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from app import usuarios_db
 from ..blueprints.repositorios import obter_repositorio_por_nome
-from ..blueprints.auth import token_required
+from ..blueprints.auth import admin_required
 from ..consultas import slugificar
 
 acessoapp = Blueprint('acessoapp', __name__)
@@ -63,7 +63,7 @@ def login():
 
 
 @acessoapp.route('/add_user', methods=['POST'])
-@token_required
+@admin_required
 def add_curador():
     data = request.json
     required_fields = ['username', 'password', 'permissao', 'email', 'repo']
