@@ -1,4 +1,5 @@
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_cors import CORS
 from dotenv import load_dotenv
 from flasgger import Swagger
@@ -22,9 +23,20 @@ from app.blueprints.sparql_publico import sparql_publico_app
 from app.blueprints.vocabularioapi import vocabularioapi_app
 
 
+# Especificação OpenAPI mantida à mão, junto com a documentação.
+OPENAPI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       'docs', 'openapi.yaml')
+
+
 def create_app():
     app = Flask(__name__)
-    Swagger(app)
+    # Atrás do Nginx o back-end é servido em /api (o Nginx remove o
+    # prefixo e envia X-Forwarded-Prefix). Com isso, url_for - usado pelo
+    # Swagger UI para achar a especificação e os arquivos estáticos -
+    # gera /api/... Só o prefixo é lido dos cabeçalhos.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=0, x_host=0, x_prefix=1)
+    app.config['SWAGGER'] = {'openapi': '3.0.3', 'uiversion': 3, 'title': 'Guará API'}
+    Swagger(app, template_file=OPENAPI, parse=False)
     CORS(app, resources={
         # Endpoint SPARQL público, somente leitura e sem credenciais:
         # qualquer origem pode consultar (é o objetivo dele).
