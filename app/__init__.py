@@ -21,6 +21,7 @@ from app.blueprints.iaapi import iaapi_app
 from app.blueprints.recomendacao_app import recomendacao_app
 from app.blueprints.sparql_publico import sparql_publico_app
 from app.blueprints.vocabularioapi import vocabularioapi_app
+from app.blueprints.buscaia import buscaia_app
 
 
 # Especificação OpenAPI mantida à mão, junto com a documentação.
@@ -82,6 +83,7 @@ def create_app():
     app.register_blueprint(recomendacao_app, url_prefix='/recomendacao')
     app.register_blueprint(sparql_publico_app, url_prefix='/sparql')
     app.register_blueprint(vocabularioapi_app, url_prefix='/vocabulario')
+    app.register_blueprint(buscaia_app, url_prefix='/busca')
 
     
     

@@ -13,6 +13,7 @@
 | Mídias | Sistema de arquivos (`/var/www/imagens`) | Uma pasta por objeto; o grafo guarda o caminho em `schema:associatedMedia`. |
 | Recomendação | BERTimbau (embeddings) | Carregado uma vez por processo, na primeira chamada. |
 | Assistência por IA | Google Gemini | Opcional: sem `GEMINI_API_KEY`, as rotas de IA respondem 503. |
+| Busca em linguagem natural | Ollama (`qwen3.5:4b`) | Container `guara-ollama`, sem porta publicada: só o back-end o acessa. Uma pergunta por vez, modelo na memória por 30 min, até 6 CPUs e 12 GB. Fora do ar, a busca vira busca por palavras. |
 | Documentação da API | Flasgger (Swagger UI) + [openapi.yaml](openapi.yaml) | `/apidocs/` (em produção, `https://guara.ueg.br/api/apidocs/`). |
 
 ## Datasets do Fuseki
@@ -40,6 +41,9 @@ A URI de um repositório é `https://guara.ueg.br/fuseki/<slug>`, e os objetos d
 | `FUSEKI_ADMIN_USER`, `FUSEKI_ADMIN_PASSWORD` | Criação de datasets (novo repositório, vocabulário). |
 | `GEMINI_API_KEY` | Assistência por IA (RF11). |
 | `SPARQL_PUBLICO_*` | Limites do endpoint SPARQL público (RF12). |
+| `SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR` | `1` faz o limite por IP (SPARQL público e busca) usar o IP de `X-Forwarded-For`. Ligue só atrás do Nginx; sem isso, todo o tráfego que vem pelo Nginx conta como um IP só. |
+| `OLLAMA_URL`, `OLLAMA_MODELO` | Busca em linguagem natural (RF11). Padrões: `http://ollama:11434` e `qwen3.5:4b`. |
+| `BUSCA_REQUISICOES_POR_MINUTO` | Limite por IP da busca em linguagem natural (padrão 30). |
 | `FLASK_ENV` | `development` desliga o TLS próprio do Flask e liga o Swagger. |
 | `SWAGGER_ATIVO` | `1` liga e `0` desliga o Swagger, qualquer que seja o `FLASK_ENV`. |
 
@@ -58,6 +62,34 @@ A URI de um repositório é `https://guara.ueg.br/fuseki/<slug>`, e os objetos d
 | `scripts/usuarios.py` | Listar e manter usuários no SQLite. |
 
 Exemplo: `docker exec guara-api python scripts/carregar_vocabulario.py` e, conferida a saída, o mesmo com `--apply`.
+
+### Ollama
+
+O serviço `ollama` está no `docker-compose.yml` deste repositório (desenvolvimento). O compose de produção fica no servidor e recebe o mesmo serviço à mão, na mesma rede do `guara-api` (`guara-net`), e `OLLAMA_URL: http://ollama:11434` no `environment` do `app`:
+
+```yaml
+  ollama:
+    image: ollama/ollama:latest
+    container_name: guara-ollama
+    volumes:
+      - ollama-modelos:/root/.ollama
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: 30m
+    deploy:
+      resources:
+        limits:
+          cpus: "6"
+          memory: 12g
+    networks:
+      - guara-net
+    restart: unless-stopped
+
+volumes:
+  ollama-modelos:
+```
+
+Na primeira vez, depois de `docker compose up -d`, baixe o modelo (fica no volume): `docker compose exec ollama ollama pull qwen3.5:4b`.
 
 ## Swagger
 

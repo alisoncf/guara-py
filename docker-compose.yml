@@ -27,8 +27,31 @@ services:
       # FUSEKI_BASE_URL não é fixado aqui de propósito: o endereço certo
       # depende de onde o Fuseki de cada dev está rodando. Defina no seu
       # docker-compose.override.yml local (não versionado) ou no .env.
+      # Busca em linguagem natural (app/blueprints/buscaia.py). Sem o
+      # Ollama no ar, a busca continua como busca por palavras.
+      OLLAMA_URL: http://ollama:11434
     restart: unless-stopped
 
+  # Modelo pequeno que só interpreta a pergunta da busca. Sem porta
+  # publicada: só o guara-py o acessa, pela rede interna do compose.
+  # Depois de subir pela primeira vez, baixe o modelo (fica no volume):
+  #   docker compose exec ollama ollama pull qwen3.5:4b
+  ollama:
+    image: ollama/ollama:latest
+    container_name: guara-ollama
+    volumes:
+      - ollama-modelos:/root/.ollama
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"   # uma pergunta por vez; as outras esperam na fila
+      OLLAMA_KEEP_ALIVE: 30m     # mantém o modelo na memória por 30 min sem uso
+    deploy:
+      resources:
+        limits:
+          cpus: "6"
+          memory: 12g
+    restart: unless-stopped
+
+volumes:
+  ollama-modelos:
+
   
-
-

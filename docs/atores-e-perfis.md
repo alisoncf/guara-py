@@ -11,6 +11,7 @@ Correspondência entre os atores dos requisitos e as permissões do back-end (co
 | Visitante | sem login | — | Navega pelos repositórios, coleções, objetos, vocabulário e grafo de relações. |
 | Consumidor de dados abertos | sem login (serviço) | Datasets públicos | Consulta o endpoint SPARQL público ([RF12](requisitos/RF12-sparql-publico.md)). |
 | Gemini | serviço externo | — | Sugere dados de cidades e eventos ([RF11](requisitos/RF11-assistencia-ia.md)). |
+| Ollama | serviço interno | — | Modelo pequeno que interpreta a pergunta da busca em linguagem natural ([RF11](requisitos/RF11-assistencia-ia.md)). Só o back-end o acessa. |
 
 ## Regras de acesso (implementadas)
 
@@ -32,6 +33,7 @@ flowchart LR
     visitante((Visitante))
     consumidor((Consumidor de dados abertos))
     gemini((Gemini))
+    ollama((Ollama))
 
     subgraph Acesso
         RF01[RF01 Acessar o sistema]
@@ -58,9 +60,9 @@ flowchart LR
     adm --> RF02 & RF03
     adm --> RF01
     curador --> RF01 & RF04 & RF05 & RF06 & RF07 & RF08 & RF10 & RF11
-    visitante --> RF09 & RF13
+    visitante --> RF09 & RF11 & RF13
     consumidor --> RF12
-    RF11 --> gemini
+    RF11 --> gemini & ollama
 ```
 
 O adm herda todos os casos de uso do curador.
