@@ -31,7 +31,7 @@ flowchart LR
 | [Modelo de dados](modelo-de-dados.md) | Microontologia, relações centrais, dados básicos e vocabulário |
 | [Decisões](decisoes.md) | Decisões registradas e pendências |
 | [Requisitos](requisitos/README.md) | Painel dos requisitos RF01–RF13 e especificação de cada um |
-| [API (OpenAPI)](openapi.yaml) | Especificação das rotas, servida pelo Swagger em `/apidocs/` |
+| [API (OpenAPI)](openapi.yaml) | Especificação das rotas, servida pelo Swagger em `/apidocs/` (só no desenvolvimento) |
 
 ## Como manter esta documentação
 
