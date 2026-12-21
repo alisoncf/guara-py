@@ -1,7 +1,6 @@
 {
     
     "fuseki_url": "{{FUSEKI_BASE_URL}}",
-    "user_update_url": "{{FUSEKI_BASE_URL}}/usuarios/update",
     "user_query_url": "{{FUSEKI_BASE_URL}}/usuarios/query",
     "repo_update_url": "{{FUSEKI_BASE_URL}}/repositoriosamigos/update",
     "repo_query_url": "{{FUSEKI_BASE_URL}}/repositoriosamigos/query",
