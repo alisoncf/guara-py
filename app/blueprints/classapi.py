@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 
 from ..consultas import get_sparq_class
-from .auth import token_required
+from .auth import escrita_required
 from .sparql_escape import escapar_literal_sparql, escapar_id_sparql, validar_uri_sparql
 from app.fuseki_utils import (
     sparql_select, sparql_update, resposta_fuseki, erro_requisicao, prefixo_repo,
@@ -55,7 +55,7 @@ def list():
 
 
 @classapi_app.route('/adicionar_classe', methods=['POST'])
-@token_required
+@escrita_required
 def adicionar_classe():
     try:
         data = request.get_json()
@@ -83,7 +83,7 @@ def adicionar_classe():
 
 
 @classapi_app.route('/alterar_classe', methods=['POST'])
-@token_required
+@escrita_required
 def alterar_classe():
     try:
         data = request.get_json()
@@ -117,7 +117,7 @@ def alterar_classe():
 
 
 @classapi_app.route('/excluir_classe', methods=['DELETE', 'POST'])
-@token_required
+@escrita_required
 def excluir_classe():
     try:
         data = request.get_json()

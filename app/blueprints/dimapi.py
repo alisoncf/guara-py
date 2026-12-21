@@ -3,7 +3,7 @@ import uuid
 from flask import Blueprint, request, jsonify
 
 from ..consultas import get_sparq_all, get_sparq_dim, get_prefix, normalizar_acentos
-from ..blueprints.auth import token_required
+from ..blueprints.auth import escrita_required
 from .sparql_escape import escapar_literal_sparql, validar_uri_sparql
 from app.fuseki_utils import (
     sparql_select, sparql_update, resposta_fuseki, erro_requisicao,
@@ -223,7 +223,7 @@ def list_all():
 
 
 @dimapi_app.route('/create', methods=['POST'])
-@token_required
+@escrita_required
 def create():
     try:
         data = request.get_json()
@@ -271,7 +271,7 @@ def create():
 
 
 @dimapi_app.route('/update', methods=['PUT', 'POST'])
-@token_required
+@escrita_required
 def update():
     """Atualiza título, resumo, descrição, tipo de dimensão, dados básicos
     e valores do vocabulário. Trocar o tipo apaga os dados básicos que não

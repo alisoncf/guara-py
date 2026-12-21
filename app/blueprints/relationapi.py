@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify
 
 from .sparql_escape import escapar_literal_sparql, validar_uri_sparql
 from ..consultas import get_prefix
-from ..blueprints.auth import token_required
+from ..blueprints.auth import escrita_required
 from app.fuseki_utils import (
     sparql_select, sparql_update, resposta_fuseki, erro_requisicao,
     prefixo_repo, termo_recurso,
@@ -94,7 +94,7 @@ def list():
 
 
 @relationapi_app.route('/add', methods=['POST'])
-@token_required
+@escrita_required
 def add():
     """Adiciona a tripla (objeto, propriedade, valor)."""
     try:
@@ -131,7 +131,7 @@ def add():
 
 
 @relationapi_app.route('/remove', methods=['POST', 'DELETE'])
-@token_required
+@escrita_required
 def remove():
     """Remove a relação (objeto, propriedade, valor) enviada pelo front.
 

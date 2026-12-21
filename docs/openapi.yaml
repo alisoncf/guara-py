@@ -8,6 +8,10 @@ info:
     - Leitura é pública. Rotas que criam, alteram ou excluem exigem login: faça
       `POST /acesso/login`, copie o `token` e use **Authorize**.
     - Rotas de administração exigem a permissão `admin`.
+    - O curador só grava nos repositórios vinculados a ele (403 nos outros); o adm grava em
+      qualquer repositório do acervo.
+    - `repository` / `repositorio` é sempre a URI de um repositório do acervo
+      (`https://guara.ueg.br/fuseki/<nome>`); outro endereço, ou um dataset interno, dá 400.
     - As listagens que consultam o Fuseki devolvem o JSON de resultados SPARQL
       (`head.vars`, `results.bindings`).
     - Documentação dos requisitos: pasta `docs/` do repositório `guara-py`.
@@ -547,7 +551,9 @@ paths:
     post:
       tags: [Mídias]
       summary: Enviar arquivos e links de um objeto
-      description: Extensão não permitida recusa tudo (400); arquivo idêntico a um já existente no objeto dá 409.
+      description: |
+        Extensão não permitida recusa tudo (400); arquivo idêntico a um já existente no objeto dá 409.
+        O objeto precisa existir no repositório informado (404).
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -570,6 +576,7 @@ paths:
         "400": {$ref: "#/components/responses/Erro"}
         "401": {$ref: "#/components/responses/NaoAutenticado"}
         "403": {$ref: "#/components/responses/Proibido"}
+        "404": {$ref: "#/components/responses/Erro"}
         "409": {$ref: "#/components/responses/Erro"}
         "502": {$ref: "#/components/responses/ErroFuseki"}
 
@@ -577,7 +584,7 @@ paths:
     post:
       tags: [Mídias]
       summary: Retirar mídia
-      description: Move o arquivo para a subpasta `excluidos` e remove o registro do grafo.
+      description: Move o arquivo para a subpasta `excluidos` e remove o registro do grafo. O objeto precisa existir no repositório (404).
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -595,6 +602,7 @@ paths:
         "400": {$ref: "#/components/responses/Erro"}
         "401": {$ref: "#/components/responses/NaoAutenticado"}
         "403": {$ref: "#/components/responses/Proibido"}
+        "404": {$ref: "#/components/responses/Erro"}
 
   /vocabulario/:
     get:
@@ -1043,7 +1051,7 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Erro"}
     Proibido:
-      description: Token inválido ou vencido, ou sem permissão de adm
+      description: Token inválido ou vencido, sem permissão de adm, ou repositório que não é do curador
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Erro"}

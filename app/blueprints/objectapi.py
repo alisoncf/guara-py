@@ -3,7 +3,7 @@ import uuid
 from flask import Blueprint, request, jsonify
 
 from ..consultas import get_sparq_obj, get_prefix
-from ..blueprints.auth import token_required
+from ..blueprints.auth import escrita_required
 from .sparql_escape import escapar_literal_sparql, escapar_id_sparql, validar_uri_sparql
 from app.fuseki_utils import (
     sparql_select, sparql_update, resposta_fuseki, erro_requisicao,
@@ -59,7 +59,7 @@ def list():
 
 
 @objectapi_app.route('/create', methods=['POST'])
-@token_required
+@escrita_required
 def create():
     try:
         data = request.get_json()
@@ -109,7 +109,7 @@ def create():
 
 
 @objectapi_app.route('/delete', methods=['DELETE'])
-@token_required
+@escrita_required
 def excluir_objeto():
     """Exclui um objeto (físico ou dimensional): remove as triplas em que
     ele é sujeito e as ligações de outros objetos que apontam para ele."""
@@ -139,7 +139,7 @@ def excluir_objeto():
 
 
 @objectapi_app.route('/update', methods=['PUT', 'POST'])
-@token_required
+@escrita_required
 def update():
     try:
         data = request.get_json()

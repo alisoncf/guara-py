@@ -28,6 +28,16 @@ OPENAPI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
                        'docs', 'openapi.yaml')
 
 
+def swagger_ativo():
+    """Swagger em /apidocs/: ligado no desenvolvimento e desligado em
+    produção, onde o "Execute" gravaria nos dados reais. SWAGGER_ATIVO=1
+    ou 0 força um ou outro."""
+    valor = os.getenv('SWAGGER_ATIVO', '').strip().lower()
+    if valor:
+        return valor in ('1', 'true', 'sim', 'yes')
+    return os.getenv('FLASK_ENV', 'production') == 'development'
+
+
 def create_app():
     app = Flask(__name__)
     # Atrás do Nginx o back-end é servido em /api (o Nginx remove o
@@ -35,8 +45,9 @@ def create_app():
     # Swagger UI para achar a especificação e os arquivos estáticos -
     # gera /api/... Só o prefixo é lido dos cabeçalhos.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=0, x_host=0, x_prefix=1)
-    app.config['SWAGGER'] = {'openapi': '3.0.3', 'uiversion': 3, 'title': 'Guará API'}
-    Swagger(app, template_file=OPENAPI, parse=False)
+    if swagger_ativo():
+        app.config['SWAGGER'] = {'openapi': '3.0.3', 'uiversion': 3, 'title': 'Guará API'}
+        Swagger(app, template_file=OPENAPI, parse=False)
     CORS(app, resources={
         # Endpoint SPARQL público, somente leitura e sem credenciais:
         # qualquer origem pode consultar (é o objetivo dele).

@@ -31,6 +31,8 @@ Resposta 200: `{ user, email, permissao, token, validade, repositorio, repositor
 | RN01.03 | A sessão vale 24 horas. As rotas de escrita exigem `Authorization: Bearer <token>`: sem token, 401; token inválido ou vencido, 403. |
 | RN01.04 | Leitura não exige login. |
 | RN01.05 | Sair limpa a sessão no navegador. O token continua válido no servidor até vencer. |
+| RN01.06 | Nas rotas de escrita, o repositório da requisição precisa ser um dos vinculados ao curador (403 "Você não tem permissão para alterar esse repositório"). O adm grava em qualquer repositório do acervo. |
+| RN01.07 | Todas as rotas do acervo, inclusive as de leitura, só aceitam a URI de um repositório do acervo (`https://guara.ueg.br/fuseki/<nome>`). Outro endereço, ou um dataset interno (`usuarios`, `repositoriosamigos`, `vocabulario`), dá 400. |
 
 ## Fluxo
 

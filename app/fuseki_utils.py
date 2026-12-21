@@ -1,4 +1,5 @@
 import os
+import re
 from urllib.parse import urlencode
 
 import requests
@@ -6,6 +7,33 @@ from flask import current_app, jsonify
 
 from app.config_loader import load_config
 from app.blueprints.sparql_escape import escapar_id_sparql, validar_uri_sparql
+
+
+BASE_PUBLICA = "https://guara.ueg.br/fuseki"
+
+# Datasets do próprio sistema: nunca são acessados como repositório pelas
+# rotas do acervo (usuarios guardou senhas; repositoriosamigos é o cadastro
+# dos repositórios; vocabulario é editado pelos scripts).
+DATASETS_INTERNOS = frozenset({'usuarios', 'repositoriosamigos', 'vocabulario'})
+
+_SLUG_REPOSITORIO = re.compile(r'[A-Za-z0-9_-]+')
+
+
+class RepositorioInvalido(ValueError):
+    status = 400
+
+
+def slug_repositorio(repo_uri):
+    """Slug de um repositório do acervo (https://guara.ueg.br/fuseki/festas_populares
+    -> festas_populares). Levanta RepositorioInvalido para qualquer outra
+    coisa: outro endereço, caminho com mais de um trecho ou dataset interno."""
+    uri = repo_uri.strip().rstrip('/') if isinstance(repo_uri, str) else ''
+    prefixo = BASE_PUBLICA + '/'
+    slug = uri[len(prefixo):] if uri.startswith(prefixo) else ''
+    if not _SLUG_REPOSITORIO.fullmatch(slug) or slug in DATASETS_INTERNOS:
+        raise RepositorioInvalido(
+            f"Repositório inválido. Use a URI do repositório ({BASE_PUBLICA}/<nome>).")
+    return slug
 
 
 def resolve_fuseki_endpoint(repo_uri):
@@ -21,14 +49,12 @@ def resolve_fuseki_endpoint(repo_uri):
     (nem deveria - agora ele nem é mais acessível de fora). Por isso,
     sempre que for de fato *conectar* no Fuseki, usamos o endpoint
     interno (FUSEKI_BASE_URL), preservando o restante do caminho.
+
+    Só aceita repositórios do acervo (ver slug_repositorio): um endereço
+    qualquer, ou um dataset interno, levanta RepositorioInvalido (400).
     """
-    public_base = "https://guara.ueg.br/fuseki"
     internal_base = os.getenv("FUSEKI_BASE_URL", "http://host.docker.internal:3030")
-
-    if repo_uri and repo_uri.startswith(public_base):
-        return internal_base + repo_uri[len(public_base):]
-
-    return repo_uri
+    return internal_base.rstrip('/') + '/' + slug_repositorio(repo_uri)
 
 
 # ---------------------------------------------------------------------------

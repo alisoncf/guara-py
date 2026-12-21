@@ -40,7 +40,8 @@ A URI de um repositório é `https://guara.ueg.br/fuseki/<slug>`, e os objetos d
 | `FUSEKI_ADMIN_USER`, `FUSEKI_ADMIN_PASSWORD` | Criação de datasets (novo repositório, vocabulário). |
 | `GEMINI_API_KEY` | Assistência por IA (RF11). |
 | `SPARQL_PUBLICO_*` | Limites do endpoint SPARQL público (RF12). |
-| `FLASK_ENV` | `development` desliga o TLS próprio do Flask. |
+| `FLASK_ENV` | `development` desliga o TLS próprio do Flask e liga o Swagger. |
+| `SWAGGER_ATIVO` | `1` liga e `0` desliga o Swagger, qualquer que seja o `FLASK_ENV`. |
 
 ## Implantação
 
@@ -60,12 +61,12 @@ Exemplo: `docker exec guara-api python scripts/carregar_vocabulario.py` e, confe
 
 ## Swagger
 
-A especificação da API está em [openapi.yaml](openapi.yaml) (OpenAPI 3.0) e é servida pelo Flasgger:
+A especificação da API está em [openapi.yaml](openapi.yaml) (OpenAPI 3.0) e é servida pelo Flasgger, só no desenvolvimento (`FLASK_ENV=development`). Em produção fica desligada, porque o *Execute* gravaria nos dados reais; `SWAGGER_ATIVO=1` liga.
 
 - `/apidocs/` — Swagger UI. Para testar rotas de escrita, faça login, copie o `token` e use **Authorize**.
 - `/apispec_1.json` — a especificação em JSON.
 
-Atrás do Nginx, o Swagger funciona em `/api/apidocs/` porque o Nginx envia `X-Forwarded-Prefix: /api` e o Flask aplica `ProxyFix`.
+Se for ligado em produção, o Swagger funciona em `/api/apidocs/` porque o Nginx envia `X-Forwarded-Prefix: /api` e o Flask aplica `ProxyFix`.
 No Swagger UI, escolha o servidor `/api` em produção e `/` ao rodar o back-end direto.
 
 Ao mudar uma rota, atualize o `openapi.yaml` no mesmo commit. A especificação é lida inteira do arquivo (sem docstrings nas rotas).
