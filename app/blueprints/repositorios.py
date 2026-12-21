@@ -6,7 +6,7 @@ from werkzeug.utils import secure_filename
 
 from ..consultas import get_sparq_repo, slugificar
 from ..config_loader import load_config
-from ..blueprints.auth import token_required
+from ..blueprints.auth import admin_required
 from ..fuseki_utils import (
     consultar_endpoint, atualizar_endpoint, sparql_update,
     resposta_fuseki, erro_requisicao,
@@ -106,7 +106,7 @@ def list():
 
 
 @repo_app.route('/create', methods=['POST'])
-@token_required
+@admin_required
 def create():
     try:
         data = request.get_json()
@@ -175,7 +175,7 @@ def create():
 
 
 @repo_app.route('/upload_avatar', methods=['POST'])
-@token_required
+@admin_required
 def upload_avatar():
     try:
         slug_bruto = request.form.get('uri')
