@@ -47,3 +47,4 @@ flowchart LR
 |---|---|---|
 | 21/12/2026 | Alison (com apoio do Claude) | Criação da documentação em markdown e da especificação OpenAPI |
 | 21/12/2026 | Alison (com apoio do Claude) | Escrita só nos repositórios do usuário; datasets internos bloqueados (RN01.06, RN01.07, RN03.07, RN08.06) |
+| 21/12/2026 | Alison (com apoio do Claude) | Swagger só no desenvolvimento; busca em linguagem natural (RF11, RN11.04–RN11.10); limite de requisições compartilhado; validação do SPARQL público (RN12.06); decisões e pendências registradas |

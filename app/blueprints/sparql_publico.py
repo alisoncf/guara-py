@@ -49,10 +49,10 @@ memória, por processo. Se o app passar a rodar com vários workers
 
 import os
 import re
+import sys
 import threading
 import time
 import hashlib
-from collections import defaultdict, deque
 
 import requests
 from flask import Blueprint, request, jsonify, Response, current_app
@@ -62,6 +62,7 @@ from rdflib.plugins.sparql.parserutils import CompValue
 
 from ..config_loader import load_config
 from ..consultas import get_sparq_repo
+from ..limite_requisicoes import LimitePorIP, ip_cliente
 
 sparql_publico_app = Blueprint('sparql_publico_app', __name__)
 
@@ -84,10 +85,7 @@ TIMEOUT_SEGUNDOS = _cfg('TIMEOUT_SEGUNDOS', 15)
 MAX_RESPOSTA_BYTES = _cfg('MAX_RESPOSTA_BYTES', 10 * 1024 * 1024)
 MAX_CONCORRENTES = _cfg('MAX_CONCORRENTES', 4)
 REQUISICOES_POR_MINUTO = _cfg('REQUISICOES_POR_MINUTO', 30)
-# Só ligue se o app estiver atrás de um proxy reverso confiável (nginx) que
-# sobrescreve X-Forwarded-For; senão qualquer cliente forja o próprio IP e
-# escapa do rate limit.
-CONFIAR_X_FORWARDED_FOR = _cfg('CONFIAR_X_FORWARDED_FOR', 0) == 1
+# SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR: ver app/limite_requisicoes.py.
 CACHE_REPOSITORIOS_SEGUNDOS = 300
 
 DATASETS_PROIBIDOS = {'usuarios', 'repositoriosamigos'}
@@ -122,32 +120,7 @@ class ConsultaRejeitada(Exception):
 # ---------------------------------------------------------------------------
 
 _semaforo = threading.BoundedSemaphore(MAX_CONCORRENTES)
-_janelas = defaultdict(deque)
-_janelas_lock = threading.Lock()
-
-
-def _ip_cliente():
-    if CONFIAR_X_FORWARDED_FOR:
-        encaminhado = request.headers.get('X-Forwarded-For', '')
-        if encaminhado:
-            return encaminhado.split(',')[0].strip()
-    return request.remote_addr or 'desconhecido'
-
-
-def _dentro_do_rate_limit(ip):
-    agora = time.monotonic()
-    with _janelas_lock:
-        janela = _janelas[ip]
-        while janela and agora - janela[0] > 60:
-            janela.popleft()
-        if len(janela) >= REQUISICOES_POR_MINUTO:
-            return False
-        janela.append(agora)
-        # limpeza ocasional para o dicionário não crescer sem limite
-        if len(_janelas) > 10_000:
-            for chave in [k for k, v in _janelas.items() if not v]:
-                del _janelas[chave]
-        return True
+_limite = LimitePorIP(REQUISICOES_POR_MINUTO)
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +180,43 @@ def _inteiro(literal):
         raise ConsultaRejeitada('LIMIT/OFFSET precisa ser um número inteiro.')
 
 
+# O parser do rdflib é recursivo: uma consulta válida com muitas funções
+# aninhadas (por exemplo, a cadeia de REPLACE da busca sem acento) passa do
+# limite padrão de recursão do Python (1000) e era recusada como inválida.
+# A validação roda numa thread com pilha grande e limite de recursão maior.
+PROFUNDIDADE_MAXIMA = 5_000  # a busca com as 4 dimensões precisa de ~2000
+PILHA_VALIDACAO = 64 * 1024 * 1024
+_pilha_lock = threading.Lock()
+
+
 def validar_consulta(texto):
+    """Valida a consulta e devolve (texto_final, tipo). Ver _validar_consulta."""
+    resultado = {}
+
+    def validar():
+        try:
+            resultado['valor'] = _validar_consulta(texto)
+        except BaseException as e:  # levado para a thread da requisição
+            resultado['erro'] = e
+
+    if sys.getrecursionlimit() < PROFUNDIDADE_MAXIMA:
+        sys.setrecursionlimit(PROFUNDIDADE_MAXIMA)
+    with _pilha_lock:  # stack_size vale para as threads criadas a seguir
+        anterior = threading.stack_size(PILHA_VALIDACAO)
+        try:
+            thread = threading.Thread(target=validar, name='sparql-validacao')
+            thread.start()
+        finally:
+            threading.stack_size(anterior)
+    thread.join()
+    if 'erro' in resultado:
+        if isinstance(resultado['erro'], RecursionError):
+            raise ConsultaRejeitada('Consulta muito complexa.')
+        raise resultado['erro']
+    return resultado['valor']
+
+
+def _validar_consulta(texto):
     """Valida a consulta e devolve (texto_final, tipo).
 
     tipo é 'resultado' (SELECT/ASK) ou 'grafo' (CONSTRUCT/DESCRIBE).
@@ -225,6 +234,8 @@ def validar_consulta(texto):
         raise ConsultaRejeitada(
             'Consulta SPARQL inválida ou não permitida (somente SELECT, ASK, '
             f'CONSTRUCT e DESCRIBE são aceitos): {e}')
+    except RecursionError:
+        raise
     except Exception:
         raise ConsultaRejeitada('Consulta SPARQL inválida.')
 
@@ -348,10 +359,9 @@ def info():
 @sparql_publico_app.route('/<repositorio>', methods=['GET', 'POST'])
 def consultar(repositorio):
     """Executa uma consulta SPARQL somente leitura no repositório."""
-    ip = _ip_cliente()
-    if not _dentro_do_rate_limit(ip):
-        resposta, status = _erro(
-            f'Limite de {REQUISICOES_POR_MINUTO} requisições por minuto excedido.', 429)
+    ip = ip_cliente()
+    if not _limite.permitir(ip):
+        resposta, status = _erro(_limite.mensagem(), 429)
         resposta.headers['Retry-After'] = '60'
         return resposta, status
 

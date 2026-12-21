@@ -18,7 +18,7 @@ Status: **implementado**, **em desenvolvimento**, **especificado** (detalhado, s
 | [RF08](RF08-midias.md) | Manter mídias | Enviar arquivos e links de um objeto, listar e retirar. | Curador; Visitante (ver) | implementado |
 | [RF09](RF09-vocabulario.md) | Consultar vocabulário | Perfis e campos de cada tipo de objeto; página pública Vocabulário. | Visitante, Curador | implementado |
 | [RF10](RF10-sugerir-ligacoes.md) | Sugerir ligações | Sugestões de quem/o quê/onde/quando por similaridade semântica (BERTimbau). | Curador | implementado |
-| [RF11](RF11-assistencia-ia.md) | Assistência por IA | Dados sugeridos de cidades (coordenadas, descrição) e de eventos (Gemini). | Curador | implementado |
+| [RF11](RF11-assistencia-ia.md) | Assistência por IA | Dados sugeridos de cidades (coordenadas, descrição) e de eventos (Gemini); busca em linguagem natural (Ollama). | Curador, Visitante | em desenvolvimento |
 | [RF12](RF12-sparql-publico.md) | Consultar dados abertos | Endpoint SPARQL público, somente leitura, com limites. | Consumidor de dados abertos | implementado |
 | [RF13](RF13-explorar-acervo.md) | Explorar o acervo | Navegar por repositórios, catálogo, coleções, objetos e grafo de relações sem login. | Visitante | implementado |
 | RF20 | Atributos criados por curadores | Curadores criam campos do vocabulário, com níveis de curadoria e governança (etapas 2 e 3 do vocabulário). | Curador, Adm | a detalhar |

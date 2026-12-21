@@ -40,7 +40,7 @@ tags:
   - name: Recomendação
     description: RF10 Sugerir ligações
   - name: IA
-    description: RF11 Assistência por IA
+    description: RF11 Assistência por IA (sugestões e busca em linguagem natural)
   - name: SPARQL público
     description: RF12 Consultar dados abertos
   - name: Serviço
@@ -787,6 +787,77 @@ paths:
         "502": {$ref: "#/components/responses/Erro"}
         "503": {$ref: "#/components/responses/Erro"}
 
+  /busca/:
+    post:
+      tags: [IA]
+      summary: Busca em linguagem natural
+      description: |
+        A IA (Ollama) só preenche o formulário das quatro dimensões; quem responde é o acervo,
+        por uma consulta SPARQL sobre obj:oque, obj:quem, obj:onde e obj:quando. Em "onde",
+        a busca sobe a cadeia "está contido em" (obj:onde*).
+
+        Envie `pergunta`, ou `formulario` para corrigir o que a IA entendeu sem chamá-la de novo.
+        Se o Ollama não responder, a pergunta inteira vira busca por palavras (`origem: sem_ia`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repository]
+              properties:
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                pergunta: {type: string, maxLength: 300, example: "onde acontecem as festas do divino?"}
+                formulario: {$ref: "#/components/schemas/FormularioBusca"}
+            examples:
+              pergunta:
+                summary: Pergunta em linguagem natural
+                value: {repository: "https://guara.ueg.br/fuseki/festas_populares", pergunta: "onde acontecem as festas do divino?"}
+              formulario:
+                summary: Formulário corrigido (sem IA)
+                value: {repository: "https://guara.ueg.br/fuseki/festas_populares", formulario: {pergunta: onde, oque: divino, quem: null, onde: null, quando: null}}
+      responses:
+        "200":
+          description: Registros encontrados e como exibi-los
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entendi: {$ref: "#/components/schemas/FormularioBusca"}
+                  origem: {type: string, enum: [ia, sem_ia, usuario]}
+                  exibir: {type: string, enum: [mapa, linha_do_tempo, cartoes]}
+                  resumo: {type: string, description: Frase montada sem IA, example: "Encontrei 3 registros. Lugares: Pirenópolis."}
+                  respostas:
+                    type: array
+                    description: Recursos da dimensão perguntada (quem, onde ou quando)
+                    items:
+                      type: object
+                      properties:
+                        uri: {type: string}
+                        titulo: {type: string}
+                        inicio: {type: string, nullable: true, description: "obj:dataInicio do recurso (AAAA, AAAA-MM ou AAAA-MM-DD)"}
+                        lat: {type: number, nullable: true}
+                        lon: {type: number, nullable: true}
+                        registros:
+                          type: array
+                          items: {type: string, description: URI do registro}
+                  registros:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        uri: {type: string}
+                        titulo: {type: string}
+                        tipo: {type: string, enum: [registro, evento, pessoa, lugar, tempo]}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "429":
+          description: Limite de requisições por minuto do IP excedido (cabeçalho Retry-After)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Erro"}
+        "500": {$ref: "#/components/responses/ErroInterno"}
+
   /sparql/:
     get:
       tags: [SPARQL público]
@@ -951,6 +1022,16 @@ components:
         associatedMedia:
           type: array
           items: {type: string}
+
+    FormularioBusca:
+      type: object
+      description: O que a busca entendeu. Termos com até 80 caracteres; null quando não citado.
+      properties:
+        pergunta: {type: string, enum: [oque, quem, onde, quando, listar]}
+        oque: {type: string, nullable: true, description: "Evento, festa, assunto ou objeto"}
+        quem: {type: string, nullable: true, description: Pessoa ou grupo}
+        onde: {type: string, nullable: true, description: Lugar}
+        quando: {type: string, nullable: true, description: "Data, ano, época ou período"}
 
     Campo:
       type: object
