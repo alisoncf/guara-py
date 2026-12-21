@@ -1,0 +1,1064 @@
+openapi: 3.0.3
+info:
+  title: Guará API
+  version: "1.0"
+  description: |
+    API do Guará, repositório semântico de acervos (RDF no Apache Jena Fuseki).
+
+    - Leitura é pública. Rotas que criam, alteram ou excluem exigem login: faça
+      `POST /acesso/login`, copie o `token` e use **Authorize**.
+    - Rotas de administração exigem a permissão `admin`.
+    - As listagens que consultam o Fuseki devolvem o JSON de resultados SPARQL
+      (`head.vars`, `results.bindings`).
+    - Documentação dos requisitos: pasta `docs/` do repositório `guara-py`.
+servers:
+  - url: /api
+    description: Produção (atrás do Nginx, https://guara.ueg.br/api)
+  - url: /
+    description: Back-end direto (desenvolvimento)
+tags:
+  - name: Acesso
+    description: RF01 Acessar o sistema · RF02 Manter usuários
+  - name: Repositórios
+    description: RF03 Manter repositórios
+  - name: Coleções
+    description: RF04 Manter coleções
+  - name: Objetos físicos
+    description: RF05 Manter objetos físicos
+  - name: Objetos dimensionais
+    description: RF06 Manter objetos dimensionais
+  - name: Relações
+    description: RF07 Manter relações (quem, o quê, onde, quando)
+  - name: Mídias
+    description: RF08 Manter mídias
+  - name: Vocabulário
+    description: RF09 Consultar vocabulário
+  - name: Recomendação
+    description: RF10 Sugerir ligações
+  - name: IA
+    description: RF11 Assistência por IA
+  - name: SPARQL público
+    description: RF12 Consultar dados abertos
+  - name: Serviço
+    description: Saúde do serviço
+
+paths:
+  /:
+    get:
+      tags: [Serviço]
+      summary: Saúde do serviço
+      responses:
+        "200":
+          description: Serviço no ar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: ok}
+                  service: {type: string, example: guara-py}
+
+  /acesso/login:
+    post:
+      tags: [Acesso]
+      summary: Entrar num repositório
+      description: O usuário precisa estar vinculado ao repositório. A sessão vale 24 horas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+                name: {type: string, description: Nome do repositório}
+                repository: {type: string, description: "URI do repositório (opcional)", example: "https://guara.ueg.br/fuseki/festas_populares"}
+      responses:
+        "200":
+          description: Login feito
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  user: {type: string}
+                  email: {type: string}
+                  permissao: {type: string, enum: [admin, curador]}
+                  token: {type: string}
+                  validade: {type: string, format: date-time}
+                  repositorio: {type: string, description: "Slugs dos repositórios do usuário, separados por vírgula"}
+                  repositorio_conectado:
+                    $ref: "#/components/schemas/RepositorioResumo"
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "500": {$ref: "#/components/responses/ErroInterno"}
+
+  /acesso/add_user:
+    post:
+      tags: [Acesso]
+      summary: Cadastrar usuário (adm)
+      description: Se o e-mail já tem conta, só vincula os repositórios novos; senha e permissão não mudam.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, permissao, email, repo]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+                permissao: {type: string, enum: [curador, admin]}
+                email: {type: string, format: email}
+                repo:
+                  description: Slug do repositório, vários separados por vírgula, ou lista
+                  oneOf:
+                    - type: string
+                    - type: array
+                      items: {type: string}
+      responses:
+        "201": {$ref: "#/components/responses/Mensagem"}
+        "200": {$ref: "#/components/responses/Mensagem"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "409": {$ref: "#/components/responses/Mensagem"}
+
+  /repositorios/list:
+    get:
+      tags: [Repositórios]
+      summary: Listar repositórios
+      parameters:
+        - name: name
+          in: query
+          description: Nome exato (sem diferenciar maiúsculas)
+          schema: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/ResultadoSparql"}
+
+  /repositorios/create:
+    post:
+      tags: [Repositórios]
+      summary: Criar repositório (adm)
+      description: Cadastra em `repositoriosamigos`, cria o dataset TDB2 no Fuseki e a classe raiz `:Acervo`.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uri, nome, contato, descricao, responsavel]
+              properties:
+                uri: {type: string, description: Vira o slug do repositório, example: festas_populares}
+                nome: {type: string}
+                contato: {type: string}
+                descricao: {type: string}
+                responsavel: {type: string}
+      responses:
+        "200":
+          description: Criado (ou criado com aviso, se a classe Acervo falhou)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  uri: {type: string}
+                  slug: {type: string}
+                  aviso: {type: string}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "502": {$ref: "#/components/responses/ErroFuseki"}
+
+  /repositorios/upload_avatar:
+    post:
+      tags: [Repositórios]
+      summary: Enviar avatar do repositório (adm)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [uri, avatar]
+              properties:
+                uri: {type: string, description: Slug do repositório}
+                avatar: {type: string, format: binary}
+      responses:
+        "200":
+          description: Avatar gravado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  avatar: {type: string, example: /uploadapi/midias/festas_populares/avatar.png}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /classapi/list:
+    post:
+      tags: [Coleções]
+      summary: Listar coleções (classes)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keyword, repository]
+              properties:
+                keyword: {type: string, description: Busca na descrição}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                orderby: {type: string, enum: [class, label, description, subclassof], default: class}
+      responses:
+        "200": {$ref: "#/components/responses/ResultadoSparql"}
+        "400": {$ref: "#/components/responses/Invalido"}
+
+  /classapi/adicionar_classe:
+    post:
+      tags: [Coleções]
+      summary: Criar coleção
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ClasseEntrada"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /classapi/alterar_classe:
+    post:
+      tags: [Coleções]
+      summary: Alterar coleção
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ClasseEntrada"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /classapi/excluir_classe:
+    post:
+      tags: [Coleções]
+      summary: Excluir coleção
+      description: Recusada (400) se a classe tiver subclasses. Também aceita DELETE.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, repository]
+              properties:
+                label: {type: string, description: URI da classe}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /fis/list:
+    post:
+      tags: [Objetos físicos]
+      summary: Listar objetos físicos
+      description: "Variáveis: obj, titulo, resumo, descricao, colecao, tipos."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Busca"}
+      responses:
+        "200": {$ref: "#/components/responses/ResultadoSparql"}
+        "400": {$ref: "#/components/responses/Invalido"}
+
+  /fis/create:
+    post:
+      tags: [Objetos físicos]
+      summary: Criar objeto físico
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ObjetoFisicoEntrada"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "503": {$ref: "#/components/responses/VocabularioIndisponivel"}
+
+  /fis/update:
+    put:
+      tags: [Objetos físicos]
+      summary: Alterar objeto físico
+      description: |
+        `tipoFisicoAbreviado` presente substitui os tipos (lista vazia apaga); ausente mantém.
+        A coleção não muda. Também aceita POST.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ObjetoFisicoEntrada"
+                - type: object
+                  required: [id]
+                  properties:
+                    id: {type: string, description: UUID ou URI do objeto}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "503": {$ref: "#/components/responses/VocabularioIndisponivel"}
+
+  /fis/delete:
+    delete:
+      tags: [Objetos físicos, Objetos dimensionais]
+      summary: Excluir objeto (físico ou dimensional)
+      description: Apaga as triplas do objeto e as ligações de outros objetos que apontam para ele.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, repository]
+              properties:
+                id: {type: string, description: UUID ou URI do objeto}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /dim/list:
+    post:
+      tags: [Objetos dimensionais]
+      summary: Listar objetos dimensionais com os dados básicos
+      description: |
+        Variáveis: obj, titulo, resumo, descricao, dimensao, colecoes, lat, lon, dataNascimento,
+        dataMorte, apelido, localNascimento, localNascimentoTitulo, localMorte, localMorteTitulo,
+        inicio, fim, periodicidade, lugarMaior (títulos separados por "; ").
+        A busca ignora maiúsculas e acentos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Busca"
+                - type: object
+                  properties:
+                    type: {type: string, enum: [pessoa, lugar, tempo, evento]}
+      responses:
+        "200": {$ref: "#/components/responses/ResultadoSparql"}
+        "400": {$ref: "#/components/responses/Invalido"}
+
+  /dim/listall:
+    post:
+      tags: [Objetos dimensionais]
+      summary: Listar objetos por tipo de relação
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repository, type]
+              properties:
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                type: {type: string, enum: [quem, quando, onde, oque, fisico]}
+                keyword: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/ResultadoSparql"}
+        "400": {$ref: "#/components/responses/Invalido"}
+
+  /dim/create:
+    post:
+      tags: [Objetos dimensionais]
+      summary: Criar objeto dimensional
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ObjetoDimensionalEntrada"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "503": {$ref: "#/components/responses/VocabularioIndisponivel"}
+
+  /dim/update:
+    put:
+      tags: [Objetos dimensionais]
+      summary: Alterar objeto dimensional
+      description: |
+        Dado básico ausente mantém o valor gravado; presente e vazio apaga. Trocar a dimensão
+        apaga os dados básicos da anterior. Também aceita POST.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ObjetoDimensionalEntrada"
+                - type: object
+                  required: [id]
+                  properties:
+                    id: {type: string, description: UUID ou URI do objeto}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "503": {$ref: "#/components/responses/VocabularioIndisponivel"}
+
+  /relation/list:
+    post:
+      tags: [Relações]
+      summary: Relações diretas e inversas de um objeto
+      description: "Variáveis: id, propriedade, valor, direcao (direta/inversa), tipo_recurso, titulo, tipoDimensao, objAssociado."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, repository, keyword]
+              properties:
+                id: {type: string, description: UUID ou URI do objeto}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                keyword: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/ResultadoSparql"}
+        "400": {$ref: "#/components/responses/Invalido"}
+
+  /relation/add:
+    post:
+      tags: [Relações]
+      summary: Adicionar relação
+      description: |
+        Grava (id, propriedade, valor). `obj:onde` entre dois lugares significa "está contido em":
+        recusa um lugar dentro de si mesmo e ciclos (400).
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, propriedade, valor, repository, tipo_recurso]
+              properties:
+                id: {type: string, description: Sujeito (UUID ou URI)}
+                propriedade: {type: string, example: "http://guara.ueg.br/ontologias/v1/objetos#onde"}
+                valor: {type: string, description: URI do outro objeto ou texto}
+                tipo_recurso: {type: string, enum: [uri, literal]}
+                complemento: {type: string, description: Anexado ao valor}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /relation/remove:
+    post:
+      tags: [Relações]
+      summary: Remover relação (nas duas direções)
+      description: Também aceita DELETE.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, propriedade, valor, repository]
+              properties:
+                id: {type: string}
+                propriedade: {type: string}
+                valor: {type: string}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+      responses:
+        "200": {$ref: "#/components/responses/MensagemId"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /midias/list:
+    get:
+      tags: [Mídias]
+      summary: Listar mídias de um objeto
+      parameters:
+        - {name: objetoId, in: query, required: true, schema: {type: string}}
+        - {name: repositorio, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Arquivos da pasta do objeto e mídias registradas no grafo
+          content:
+            application/json:
+              schema: {type: object}
+        "400": {$ref: "#/components/responses/Invalido"}
+
+  /uploadapi/midias/{objeto_id}/{filename}:
+    get:
+      tags: [Mídias]
+      summary: Baixar arquivo de mídia
+      parameters:
+        - {name: objeto_id, in: path, required: true, schema: {type: string}}
+        - {name: filename, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: O arquivo
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "404": {$ref: "#/components/responses/Erro"}
+
+  /uploadapi/upload:
+    post:
+      tags: [Mídias]
+      summary: Enviar arquivos e links de um objeto
+      description: Extensão não permitida recusa tudo (400); arquivo idêntico a um já existente no objeto dá 409.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [objetoId]
+              properties:
+                objetoId: {type: string}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                midias:
+                  type: array
+                  items: {type: string, format: binary}
+                links:
+                  type: array
+                  items: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/Mensagem"}
+        "400": {$ref: "#/components/responses/Erro"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "409": {$ref: "#/components/responses/Erro"}
+        "502": {$ref: "#/components/responses/ErroFuseki"}
+
+  /uploadapi/remove:
+    post:
+      tags: [Mídias]
+      summary: Retirar mídia
+      description: Move o arquivo para a subpasta `excluidos` e remove o registro do grafo.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [objetoId, repositorio, file]
+              properties:
+                objetoId: {type: string}
+                repositorio: {$ref: "#/components/schemas/UriRepositorio"}
+                file: {type: string, description: Nome do arquivo}
+      responses:
+        "200": {$ref: "#/components/responses/Mensagem"}
+        "400": {$ref: "#/components/responses/Erro"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /vocabulario/:
+    get:
+      tags: [Vocabulário]
+      summary: Perfis do vocabulário, ou campos de um conjunto de tipos
+      parameters:
+        - name: tipos
+          in: query
+          description: URIs ou nomes curtos separados por vírgula (Museologico, MuseuLogico, Pessoa). Com ele, a resposta é `{campos}`.
+          schema: {type: string}
+          example: Museologico,ImageticoSonoro
+        - name: inativos
+          in: query
+          description: "1 inclui perfis e campos inativos"
+          schema: {type: string, enum: ["1"]}
+      responses:
+        "200":
+          description: "`{perfis}` sem `tipos`; `{campos}` com `tipos`"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      perfis:
+                        type: array
+                        items: {$ref: "#/components/schemas/Perfil"}
+                  - type: object
+                    properties:
+                      campos:
+                        type: array
+                        items: {$ref: "#/components/schemas/Campo"}
+        "503": {$ref: "#/components/responses/VocabularioIndisponivel"}
+
+  /vocabulario/valores:
+    get:
+      tags: [Vocabulário]
+      summary: Valores do vocabulário gravados num objeto
+      parameters:
+        - {name: objetoId, in: query, required: true, schema: {type: string}}
+        - {name: repositorio, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: "`{ valores: { <URI da propriedade>: valor } }`"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valores:
+                    type: object
+                    additionalProperties: {type: string}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "503": {$ref: "#/components/responses/VocabularioIndisponivel"}
+
+  /recomendacao/sugerir:
+    post:
+      tags: [Recomendação]
+      summary: Sugerir ligações (BERTimbau)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, descricao, repository]
+              properties:
+                titulo: {type: string}
+                descricao: {type: string}
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                id: {type: string, description: O próprio objeto (excluído das sugestões)}
+                top_k_por_dimensao: {type: integer, default: 3}
+                limiar: {type: number, description: Similaridade mínima (opcional)}
+      responses:
+        "200":
+          description: Sugestões por dimensão
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sugestoes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        dimensao: {type: string}
+                        propriedade: {type: string}
+                        uri_recurso: {type: string}
+                        id_associado: {type: string}
+                        titulo_recurso: {type: string}
+                        similaridade: {type: number}
+                  aviso: {type: string}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /ia/cidades:
+    post:
+      tags: [IA]
+      summary: Dados sugeridos de cidades (Gemini)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cidades]
+              properties:
+                cidades:
+                  type: array
+                  maxItems: 20
+                  items: {type: string}
+      responses:
+        "200":
+          description: Sugestões
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cidades:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        lugar: {type: string}
+                        latitude: {type: number}
+                        longitude: {type: number}
+                        titulo: {type: string}
+                        descricao: {type: string}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "502": {$ref: "#/components/responses/Erro"}
+        "503": {$ref: "#/components/responses/Erro"}
+
+  /ia/eventos:
+    post:
+      tags: [IA]
+      summary: Dados sugeridos de eventos (Gemini)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventos]
+              properties:
+                eventos:
+                  type: array
+                  maxItems: 20
+                  items: {type: string}
+      responses:
+        "200":
+          description: Sugestões
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eventos:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        evento: {type: string}
+                        titulo: {type: string}
+                        resumo: {type: string}
+                        descricao_historico: {type: string}
+                        local: {type: string}
+                        local_realizacao: {type: string}
+                        atividades_principais: {type: string}
+                        periodo: {type: string}
+                        personagem_ou_santo: {type: string}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "502": {$ref: "#/components/responses/Erro"}
+        "503": {$ref: "#/components/responses/Erro"}
+
+  /sparql/:
+    get:
+      tags: [SPARQL público]
+      summary: Instruções, datasets e limites do endpoint público
+      responses:
+        "200":
+          description: Instruções
+          content:
+            application/json:
+              schema: {type: object}
+
+  /sparql/{repositorio}:
+    parameters:
+      - name: repositorio
+        in: path
+        required: true
+        description: Slug do repositório, ou `vocabulario`
+        schema: {type: string}
+        example: festas_populares
+    get:
+      tags: [SPARQL público]
+      summary: Consulta SPARQL (somente leitura)
+      description: |
+        SELECT, ASK, CONSTRUCT ou DESCRIBE. Updates, SERVICE, FROM e FROM NAMED são recusados.
+        Sem LIMIT, um LIMIT padrão é anexado. Formato da resposta pelo cabeçalho Accept.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: {type: string}
+          example: "PREFIX obj: <http://guara.ueg.br/ontologias/v1/objetos#> SELECT ?s WHERE { ?s a obj:Lugar } LIMIT 10"
+      responses:
+        "200": {$ref: "#/components/responses/RespostaSparqlPublica"}
+        "400": {$ref: "#/components/responses/Erro"}
+        "404": {$ref: "#/components/responses/Erro"}
+        "429": {$ref: "#/components/responses/Erro"}
+        "503": {$ref: "#/components/responses/Erro"}
+    post:
+      tags: [SPARQL público]
+      summary: Consulta SPARQL (somente leitura), por POST
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: {type: string}
+          application/sparql-query:
+            schema: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/RespostaSparqlPublica"}
+        "400": {$ref: "#/components/responses/Erro"}
+        "404": {$ref: "#/components/responses/Erro"}
+        "415": {$ref: "#/components/responses/Erro"}
+        "429": {$ref: "#/components/responses/Erro"}
+        "503": {$ref: "#/components/responses/Erro"}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token devolvido por `POST /acesso/login` (válido por 24 horas)
+
+  schemas:
+    UriRepositorio:
+      type: string
+      description: URI do repositório
+      example: https://guara.ueg.br/fuseki/festas_populares
+
+    RepositorioResumo:
+      type: object
+      nullable: true
+      properties:
+        nome: {type: string}
+        uri: {type: string}
+        contato: {type: string}
+        descricao: {type: string}
+        responsavel: {type: string}
+
+    Busca:
+      type: object
+      required: [keyword, repository]
+      properties:
+        keyword: {type: string, description: Texto de busca (vazio lista tudo)}
+        repository: {$ref: "#/components/schemas/UriRepositorio"}
+
+    ClasseEntrada:
+      type: object
+      required: [label, comment, subclassof, repository]
+      properties:
+        label: {type: string, description: Rótulo; o id é o rótulo com "_" no lugar dos espaços}
+        comment: {type: string}
+        subclassof: {type: string, description: Id da classe mãe, example: Acervo}
+        repository: {$ref: "#/components/schemas/UriRepositorio"}
+
+    ValoresVocabulario:
+      type: object
+      description: "{ <URI da propriedade>: valor }. Valor vazio apaga."
+      additionalProperties: {type: string}
+      example:
+        "https://guara.ueg.br/vocabulario#numeroTombo": MUS-0042
+        "https://guara.ueg.br/vocabulario#dataProducao": "1932"
+
+    ObjetoFisicoEntrada:
+      type: object
+      required: [titulo, resumo, descricao, colecao, repository]
+      properties:
+        titulo: {type: string}
+        resumo: {type: string}
+        descricao: {type: string}
+        colecao: {type: string, description: URI ou id da coleção}
+        tipoFisicoAbreviado:
+          type: array
+          items:
+            type: string
+            enum: [Bibliotecario, Arqueologico, Museologico, ArquivisticoDocumental, ImageticoSonoro]
+        vocabulario: {$ref: "#/components/schemas/ValoresVocabulario"}
+        temRelacao:
+          type: array
+          items: {type: string}
+        associatedMedia:
+          type: array
+          items: {type: string}
+        repository: {$ref: "#/components/schemas/UriRepositorio"}
+
+    ObjetoDimensionalEntrada:
+      type: object
+      required: [titulo, resumo, descricao, tipo, repository]
+      properties:
+        titulo: {type: string}
+        resumo: {type: string}
+        descricao: {type: string}
+        tipo:
+          description: Dimensão — URI, nome curto ou `{tipo, uri}`
+          oneOf:
+            - type: string
+              example: http://guara.ueg.br/ontologias/v1/objetos#Lugar
+            - type: object
+              properties:
+                tipo: {type: string}
+                uri: {type: string}
+        repository: {$ref: "#/components/schemas/UriRepositorio"}
+        vocabulario: {$ref: "#/components/schemas/ValoresVocabulario"}
+        apelido: {type: string, description: "Pessoa → obj:alcunha"}
+        dataNascimento: {type: string, description: "Pessoa. AAAA, AAAA-MM ou AAAA-MM-DD", example: 1932-05}
+        dataMorte: {type: string, description: "Pessoa. AAAA, AAAA-MM ou AAAA-MM-DD"}
+        localNascimento: {type: string, description: "Pessoa. URI de um Lugar do repositório → obj:localNascimento"}
+        localMorte: {type: string, description: "Pessoa. URI de um Lugar do repositório → obj:localMorte"}
+        coordenadas: {type: string, description: "Lugar. 'lat, lon' decimais com ponto → wgs84:lat/long", example: "-15.934, -50.140"}
+        inicio: {type: string, description: "Tempo, Evento → obj:dataInicio"}
+        fim: {type: string, description: "Tempo, Evento → obj:dataFim"}
+        periodicidade:
+          type: string
+          description: Evento → obj:periodicidade (opcional)
+          enum: [Única, Semanal, Mensal, Semestral, Anual, Bienal, Irregular]
+        temRelacao:
+          type: array
+          items: {type: string}
+        associatedMedia:
+          type: array
+          items: {type: string}
+
+    Campo:
+      type: object
+      properties:
+        uri: {type: string, description: "Propriedade gravada (sh:path)"}
+        campo: {type: string, description: "URI do campo (sh:PropertyShape)"}
+        rotulo: {type: string}
+        ajuda: {type: string}
+        tipoDado: {type: string, enum: [texto, numero, data, duracao]}
+        multilinha: {type: boolean}
+        ordem: {type: integer}
+        situacao: {type: string, enum: [ativo, inativo]}
+        tipoOrigem: {type: string, description: Tipo de onde o campo foi herdado}
+
+    Perfil:
+      type: object
+      properties:
+        perfil: {type: string, description: "URI do perfil (sh:NodeShape)"}
+        tipo: {type: string, description: "Tipo alvo (sh:targetClass)"}
+        rotulo: {type: string}
+        situacao: {type: string, enum: [ativo, inativo]}
+        herdaDe:
+          type: array
+          items: {type: string}
+        campos:
+          type: array
+          items: {$ref: "#/components/schemas/Campo"}
+
+    Erro:
+      type: object
+      properties:
+        error: {type: string}
+        message: {type: string}
+
+  responses:
+    Mensagem:
+      description: Mensagem
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: {type: string}
+    MensagemId:
+      description: Mensagem e id do objeto
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: {type: string}
+              id: {type: string}
+    ResultadoSparql:
+      description: Resultado SPARQL em JSON
+      content:
+        application/sparql-results+json:
+          schema:
+            type: object
+            properties:
+              head:
+                type: object
+                properties:
+                  vars:
+                    type: array
+                    items: {type: string}
+              results:
+                type: object
+                properties:
+                  bindings:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties:
+                        type: object
+                        properties:
+                          type: {type: string}
+                          value: {type: string}
+    RespostaSparqlPublica:
+      description: Resultado no formato pedido (JSON de resultados, JSON-LD, Turtle...)
+      content:
+        application/sparql-results+json:
+          schema: {type: object}
+        text/turtle:
+          schema: {type: string}
+    Invalido:
+      description: Dados inválidos ou faltando
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
+    Erro:
+      description: Erro
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
+    NaoAutenticado:
+      description: Sem token, ou login recusado
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
+    Proibido:
+      description: Token inválido ou vencido, ou sem permissão de adm
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
+    ErroFuseki:
+      description: Falha no Fuseki
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
+    VocabularioIndisponivel:
+      description: Vocabulário fora do ar
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
+    ErroInterno:
+      description: Erro interno
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Erro"}
