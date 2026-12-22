@@ -1,21 +1,44 @@
 import os
+import re
 
 import requests
 from flask import Blueprint, request, jsonify, current_app
 from werkzeug.utils import secure_filename
 
-from ..consultas import get_sparq_repo, slugificar
+from ..consultas import get_prefix, get_sparq_repo, slugificar
 from ..config_loader import load_config
+from app import usuarios_db
 from ..blueprints.auth import admin_required
 from ..fuseki_utils import (
     DATASETS_INTERNOS,
-    consultar_endpoint, atualizar_endpoint, sparql_update,
+    consultar_endpoint, atualizar_endpoint, sparql_select, sparql_update,
     resposta_fuseki, erro_requisicao,
 )
 from .sparql_escape import escapar_literal_sparql
 
 repo_app = Blueprint('repo_app', __name__)
 NAMESPACE_REPO = "https://guara.ueg.br/fuseki"
+
+# Licenças aceitas para o conteúdo de um repositório (dcterms:license no
+# cadastro). Cada acervo escolhe a sua; o código do Guará é AGPL-3.0.
+LICENCAS = {
+    'https://creativecommons.org/publicdomain/zero/1.0/': 'CC0 1.0 (domínio público)',
+    'https://creativecommons.org/licenses/by/4.0/': 'CC BY 4.0',
+    'https://creativecommons.org/licenses/by-sa/4.0/': 'CC BY-SA 4.0',
+    'https://creativecommons.org/licenses/by-nc/4.0/': 'CC BY-NC 4.0',
+    'https://creativecommons.org/licenses/by-nc-sa/4.0/': 'CC BY-NC-SA 4.0',
+    'https://creativecommons.org/licenses/by-nd/4.0/': 'CC BY-ND 4.0',
+    'https://creativecommons.org/licenses/by-nc-nd/4.0/': 'CC BY-NC-ND 4.0',
+}
+
+
+def _licenca_informada(data):
+    """URI da licença escolhida, '' para "não informada". ValueError se
+    não for uma das LICENCAS."""
+    licenca = str(data.get('licenca') or '').strip()
+    if licenca and licenca not in LICENCAS:
+        raise ValueError('Licença não reconhecida. Use uma das licenças Creative Commons da lista.')
+    return licenca
 
 
 def criar_dataset_fuseki(nome_dataset, tipo_dataset='tdb2'):
@@ -125,6 +148,17 @@ def create():
         uri_valor = f"{NAMESPACE_REPO}/{slug}"
         repo_uri = f"{NAMESPACE_REPO}/repositorios/{slug}"
 
+        # Já cadastrado: recusa (antes, a falha ao criar o dataset desfazia
+        # o cadastro - e apagava o cadastro do repositório que já existia).
+        if _registro(slug) is not None:
+            return jsonify({"error": "Conflict",
+                            "message": f"Já existe um repositório com o identificador '{slug}'."}), 409
+        # Dataset que já existe no Fuseki sem cadastro: só cadastra.
+        datasets = _datasets_fuseki()
+        dataset_ja_existe = datasets is not None and slug in datasets
+
+        licenca = _licenca_informada(data)
+        licenca_part = f'; dct:license <{licenca}>' if licenca else ''
         nome = escapar_literal_sparql(data['nome'])
         contato = escapar_literal_sparql(data['contato'])
         descricao = escapar_literal_sparql(data['descricao'])
@@ -134,6 +168,7 @@ def create():
         sparql_query = f"""
             PREFIX rpa:  <{NAMESPACE_REPO}/repositorios#>
             PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+            PREFIX dct:  <http://purl.org/dc/terms/>
 
             INSERT DATA {{
                 <{repo_uri}> rdf:type rpa:Repositorio ;
@@ -141,7 +176,7 @@ def create():
                                 rpa:nome "{nome}" ;
                                 rpa:contato "{contato}" ;
                                 rpa:descricao "{descricao}" ;
-                                rpa:responsavel "{responsavel}" .
+                                rpa:responsavel "{responsavel}" {licenca_part} .
             }}
         """
         response = atualizar_endpoint(load_config().get('repo_update_url'), sparql_query)
@@ -150,8 +185,8 @@ def create():
 
         # Passo 2: criar o dataset de verdade no Fuseki para o conteúdo
         # deste repositório (o passo 1 só cadastra o nome/descrição).
-        dataset_response = criar_dataset_fuseki(slug)
-        if dataset_response.status_code not in (200, 201):
+        dataset_response = None if dataset_ja_existe else criar_dataset_fuseki(slug)
+        if dataset_response is not None and dataset_response.status_code not in (200, 201):
             remover_registro_repositorio(repo_uri)
             return jsonify({
                 "error": "DatasetCreationFailed",
@@ -224,5 +259,223 @@ def upload_avatar():
             {"message": "Avatar atualizado com sucesso", "avatar": avatar_path},
         )
 
+    except Exception as e:
+        return erro_requisicao(e)
+
+
+# ---------------------------------------------------------------------------
+# Administração dos repositórios (só adm): situação, edição, curadores e
+# remoção do cadastro. Os dados do Fuseki nunca são apagados por aqui.
+# ---------------------------------------------------------------------------
+
+def _slug_informado(data):
+    """Slug a partir de 'slug' ou de 'uri' (https://guara.ueg.br/fuseki/x)."""
+    bruto = str(data.get('slug') or data.get('uri') or '').strip().rstrip('/')
+    slug = bruto.rsplit('/', 1)[-1]
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', slug) or slug in DATASETS_INTERNOS:
+        raise ValueError('Repositório inválido.')
+    return slug
+
+
+def _datasets_fuseki():
+    """Nomes dos datasets do Fuseki, ou None se a API de admin não respondeu."""
+    try:
+        resposta = requests.get(
+            os.getenv('FUSEKI_BASE_URL', 'http://localhost:3030') + '/$/datasets',
+            auth=(os.getenv('FUSEKI_ADMIN_USER'), os.getenv('FUSEKI_ADMIN_PASSWORD')),
+            timeout=10)
+        resposta.raise_for_status()
+        return {d['ds.name'].strip('/') for d in resposta.json().get('datasets', [])}
+    except (requests.exceptions.RequestException, ValueError, KeyError):
+        return None
+
+
+def _contagens(uri_valor):
+    """Quantos objetos físicos e dimensionais o repositório tem."""
+    consulta = get_prefix() + """
+        SELECT (COUNT(DISTINCT ?f) AS ?fisicos) (COUNT(DISTINCT ?d) AS ?dimensionais)
+        WHERE { { ?f a obj:ObjetoFisico } UNION { ?d a obj:ObjetoDimensional } }"""
+    try:
+        r = sparql_select(uri_valor, consulta)
+        r.raise_for_status()
+        linha = r.json()['results']['bindings'][0]
+        return {k: int(linha.get(k, {}).get('value', 0)) for k in ('fisicos', 'dimensionais')}
+    except (requests.exceptions.RequestException, ValueError, KeyError, IndexError):
+        return None
+
+
+def _registro(slug):
+    """Cadastro do repositório (dict com nome etc.), ou None."""
+    uri_valor = f"{NAMESPACE_REPO}/{slug}"
+    r = consultar_repositorios()
+    r.raise_for_status()
+    for linha in r.json()['results']['bindings']:
+        if linha.get('uri', {}).get('value') == uri_valor:
+            return {k: v.get('value', '') for k, v in linha.items()}
+    return None
+
+
+@repo_app.route('/admin', methods=['GET'])
+@admin_required
+def situacao():
+    """Repositórios cadastrados com a situação de cada um: se o dataset
+    existe no Fuseki, quantos objetos tem e quem tem acesso. Também lista
+    os datasets do Fuseki que não estão cadastrados."""
+    try:
+        r = consultar_repositorios()
+        r.raise_for_status()
+        datasets = _datasets_fuseki()
+        repositorios = []
+        cadastrados = set()
+        for linha in r.json()['results']['bindings']:
+            valor = lambda campo: linha.get(campo, {}).get('value', '')
+            uri_valor = valor('uri')
+            slug = uri_valor.rstrip('/').rsplit('/', 1)[-1]
+            cadastrados.add(slug)
+            existe = None if datasets is None else slug in datasets
+            repositorios.append({
+                'slug': slug,
+                'uri': uri_valor,
+                'nome': valor('nome'),
+                'descricao': valor('descricao'),
+                'contato': valor('contato'),
+                'responsavel': valor('responsavel'),
+                'avatar': valor('avatar'),
+                'licenca': valor('licenca'),
+                'dataset_existe': existe,
+                'contagens': _contagens(uri_valor) if existe else None,
+                'curadores': [
+                    {k: u[k] for k in ('slug', 'username', 'email', 'permissao')}
+                    for u in usuarios_db.usuarios_do_repositorio(slug)
+                ],
+            })
+        sem_cadastro = (sorted(datasets - cadastrados - DATASETS_INTERNOS)
+                        if datasets is not None else None)
+        return jsonify({'repositorios': repositorios, 'datasets_sem_cadastro': sem_cadastro,
+                        'licencas': LICENCAS})
+    except Exception as e:
+        return erro_requisicao(e)
+
+
+@repo_app.route('/update', methods=['POST', 'PUT'])
+@admin_required
+def atualizar():
+    """Altera nome, descrição, contato, responsável e licença. O identificador
+    (slug, URI) não muda: os dados e os objetos continuam onde estão."""
+    try:
+        data = request.get_json(silent=True) or {}
+        slug = _slug_informado(data)
+        nome = str(data.get('nome') or '').strip()
+        if not nome:
+            return jsonify({'error': 'Invalid input', 'message': 'Informe o nome.'}), 400
+        if _registro(slug) is None:
+            return jsonify({'error': 'NotFound', 'message': 'Repositório não cadastrado.'}), 404
+        uri_valor = f"{NAMESPACE_REPO}/{slug}"
+        licenca = _licenca_informada(data)
+        campos = {
+            'nome': nome,
+            'descricao': str(data.get('descricao') or '').strip(),
+            'contato': str(data.get('contato') or '').strip(),
+            'responsavel': str(data.get('responsavel') or '').strip(),
+        }
+        apagar = ' '.join(f'?repo rpa:{c} ?{c} .' for c in campos)
+        opcionais = ' '.join(f'OPTIONAL {{ ?repo rpa:{c} ?{c} . }}' for c in campos)
+        inserir = ' '.join(f'?repo rpa:{c} "{escapar_literal_sparql(v)}" .'
+                           for c, v in campos.items() if v)
+        apagar += ' ?repo dct:license ?licenca .'
+        opcionais += ' OPTIONAL { ?repo dct:license ?licenca . }'
+        if licenca:
+            inserir += f' ?repo dct:license <{licenca}> .'
+        sparql_query = f"""
+            PREFIX rpa: <{NAMESPACE_REPO}/repositorios#>
+            PREFIX dct: <http://purl.org/dc/terms/>
+            DELETE {{ {apagar} }}
+            INSERT {{ {inserir} }}
+            WHERE {{ ?repo rpa:uri "{escapar_literal_sparql(uri_valor)}" . {opcionais} }}
+        """
+        return resposta_fuseki(
+            atualizar_endpoint(load_config().get('repo_update_url'), sparql_query),
+            {'message': 'Repositório atualizado', 'slug': slug},
+        )
+    except Exception as e:
+        return erro_requisicao(e)
+
+
+@repo_app.route('/remove', methods=['POST'])
+@admin_required
+def remover():
+    """Tira o repositório do cadastro e o acesso dos curadores a ele. Pede
+    o nome do repositório em 'confirmacao'. O dataset no Fuseki NÃO é
+    apagado: se existir, os dados ficam lá (apagá-los é tarefa do servidor)."""
+    try:
+        data = request.get_json(silent=True) or {}
+        slug = _slug_informado(data)
+        registro = _registro(slug)
+        if registro is None:
+            return jsonify({'error': 'NotFound', 'message': 'Repositório não cadastrado.'}), 404
+        confirmacao = str(data.get('confirmacao') or '').strip().casefold()
+        if confirmacao != registro.get('nome', '').strip().casefold():
+            return jsonify({'error': 'Invalid input',
+                            'message': 'Para confirmar, digite o nome do repositório.'}), 400
+        uri_valor = f"{NAMESPACE_REPO}/{slug}"
+        sparql_query = f"""
+            PREFIX rpa: <{NAMESPACE_REPO}/repositorios#>
+            DELETE {{ ?repo ?p ?o }}
+            WHERE {{ ?repo rpa:uri "{escapar_literal_sparql(uri_valor)}" ; ?p ?o . }}
+        """
+        r = atualizar_endpoint(load_config().get('repo_update_url'), sparql_query)
+        if r.status_code not in (200, 204):
+            return resposta_fuseki(r)
+        desvinculados = []
+        for usuario in usuarios_db.usuarios_do_repositorio(slug):
+            usuarios_db.desvincular_repositorio(usuario['id'], slug)
+            desvinculados.append(usuario['username'])
+        datasets = _datasets_fuseki()
+        return jsonify({
+            'message': 'Repositório removido do cadastro',
+            'slug': slug,
+            'curadores_desvinculados': desvinculados,
+            'dataset_mantido': None if datasets is None else slug in datasets,
+        }), 200
+    except Exception as e:
+        return erro_requisicao(e)
+
+
+@repo_app.route('/curadores/vincular', methods=['POST'])
+@admin_required
+def vincular_curador():
+    """Dá a um usuário que já existe (pelo e-mail) acesso ao repositório.
+    Para criar um usuário novo, use /acesso/add_user."""
+    try:
+        data = request.get_json(silent=True) or {}
+        slug = _slug_informado(data)
+        email = str(data.get('email') or '').strip()
+        usuario = usuarios_db.buscar_por_email(email) if email else None
+        if usuario is None:
+            return jsonify({'error': 'NotFound',
+                            'message': 'Nenhum usuário com esse e-mail. Crie um novo curador.'}), 404
+        if _registro(slug) is None:
+            return jsonify({'error': 'NotFound', 'message': 'Repositório não cadastrado.'}), 404
+        usuarios_db.vincular_repositorios(usuario['id'], [slug])
+        return jsonify({'message': f"{usuario['username']} agora tem acesso", 'slug': slug}), 200
+    except Exception as e:
+        return erro_requisicao(e)
+
+
+@repo_app.route('/curadores/desvincular', methods=['POST'])
+@admin_required
+def desvincular_curador():
+    """Tira de um usuário (pelo slug do usuário) o acesso ao repositório.
+    A conta continua existindo."""
+    try:
+        data = request.get_json(silent=True) or {}
+        slug = _slug_informado(data)
+        usuario = usuarios_db.buscar_por_slug(str(data.get('usuario') or ''))
+        if usuario is None:
+            return jsonify({'error': 'NotFound', 'message': 'Usuário não encontrado.'}), 404
+        if not usuarios_db.desvincular_repositorio(usuario['id'], slug):
+            return jsonify({'error': 'NotFound',
+                            'message': 'Esse usuário não tinha acesso a este repositório.'}), 404
+        return jsonify({'message': f"{usuario['username']} não tem mais acesso", 'slug': slug}), 200
     except Exception as e:
         return erro_requisicao(e)

@@ -87,6 +87,12 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 - Mestres e agentes entram na descrição, com o título "Mestres e agentes". Depois, a extração de entidades sugere as ligações `obj:quem`.
 - Fotos e vídeos (links do Google Drive) ficam de fora por enquanto: serão baixados e enviados como mídias.
 
+### 22/12/2026 — licenças
+
+- Código (guara-py e guara-front-end): **AGPL-3.0-or-later**. Uso, cópia e venda são livres, mas quem distribuir ou oferecer pela rede uma versão modificada precisa abrir o código dela. Preferida a uma licença "não comercial", que deixaria de ser software livre e afastaria outras instituições.
+- Conteúdo: cada repositório escolhe a licença do seu acervo no cadastro (`dcterms:license`): CC0 ou uma das Creative Commons 4.0. O código não impõe licença ao conteúdo.
+- Registro do software no INPI: a pedir pela universidade. O registro é declaratório e não conflita com a AGPL; o titular indicado no registro entra no aviso de copyright dos README.
+
 ## Ainda pendentes
 
 - **Excluir coleção com objetos:** a exclusão de coleção confere subclasses, mas ainda não confere se há objetos físicos na coleção ([RF04](requisitos/RF04-colecoes.md)).

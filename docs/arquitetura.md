@@ -20,7 +20,7 @@
 
 | Dataset | Conteúdo | Leitura | Escrita |
 |---|---|---|---|
-| `repositoriosamigos` | Cadastro dos repositórios (nome, URI, contato, descrição, responsável, avatar) | API (`/repositorios/list`) | Adm (`/repositorios/create`) |
+| `repositoriosamigos` | Cadastro dos repositórios (nome, URI, contato, descrição, responsável, avatar, licença do conteúdo) | API (`/repositorios/list`) | Adm (`/repositorios/create`, `/update`, `/remove`) |
 | `<slug do repositório>` | Coleções, objetos físicos e dimensionais, relações, mídias e valores do vocabulário | Pública (API e SPARQL público) | Usuário logado |
 | `vocabulario` | Perfis SHACL dos tipos de objeto ([modelo de dados](modelo-de-dados.md#vocabulário)) | Pública | Script `carregar_vocabulario.py` |
 

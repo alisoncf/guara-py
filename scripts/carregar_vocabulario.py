@@ -74,7 +74,10 @@ def ler_dataset():
         return None
     resposta.raise_for_status()
     grafo = Graph()
-    grafo.parse(data=resposta.text, format='turtle')
+    # .content, não .text: o Fuseki manda text/turtle sem charset, e aí o
+    # requests decodifica como ISO-8859-1 (acentos viram "Ã¡"). Turtle é
+    # sempre UTF-8.
+    grafo.parse(data=resposta.content, format='turtle')
     return grafo
 
 

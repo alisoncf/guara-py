@@ -109,7 +109,10 @@ def _baixar_grafo():
         raise VocabularioIndisponivel(
             f'Vocabulário indisponível (Fuseki respondeu {resposta.status_code}).')
     grafo = Graph()
-    grafo.parse(data=resposta.text, format='turtle')
+    # .content, não .text: o Fuseki manda text/turtle sem charset, e aí o
+    # requests decodifica como ISO-8859-1 (acentos viram "Ã¡"). Turtle é
+    # sempre UTF-8.
+    grafo.parse(data=resposta.content, format='turtle')
     return grafo
 
 

@@ -163,22 +163,28 @@ def get_sparq_all():
                     """
 
 def get_sparq_obj():
+    # Uma linha por objeto: coleções e tipos vêm juntos ("a, b"), e os
+    # textos com SAMPLE. Sem isso, um objeto em duas coleções aparecia duas
+    # vezes na lista.
     return get_prefix() + """
-    SELECT DISTINCT ?obj ?titulo ?resumo ?descricao ?colecao (GROUP_CONCAT(DISTINCT ?tipo; SEPARATOR=", ") AS ?tipos)
+    SELECT ?obj (SAMPLE(?tit) AS ?titulo) (SAMPLE(?res) AS ?resumo)
+        (SAMPLE(?desc) AS ?descricao)
+        (GROUP_CONCAT(DISTINCT STR(?col); SEPARATOR=", ") AS ?colecao)
+        (GROUP_CONCAT(DISTINCT STR(?tipo); SEPARATOR=", ") AS ?tipos)
     WHERE {
         ?obj a obj:ObjetoFisico.
-        ?obj dc:title ?titulo.
-        ?obj dc:abstract ?resumo.
-        OPTIONAL { ?obj dc:description ?descricao . }
-        OPTIONAL { ?obj obj:colecao ?colecao. }
+        ?obj dc:title ?tit.
+        ?obj dc:abstract ?res.
+        OPTIONAL { ?obj dc:description ?desc . }
+        OPTIONAL { ?obj obj:colecao ?col. }
         OPTIONAL { ?obj obj:tipoFisico ?tipo. }
         FILTER (
             CONTAINS(LCASE(STR(?obj)), LCASE("%keyword%")) ||
-            CONTAINS(LCASE(STR(?titulo)), LCASE("%keyword%")) ||
-            CONTAINS(LCASE(STR(?resumo)), LCASE("%keyword%"))
+            CONTAINS(LCASE(STR(?tit)), LCASE("%keyword%")) ||
+            CONTAINS(LCASE(STR(?res)), LCASE("%keyword%"))
         )
     }
-    GROUP BY ?obj ?titulo ?resumo ?colecao ?descricao
+    GROUP BY ?obj
             """
 
 def get_sparq_class():
@@ -211,7 +217,7 @@ def get_sparq_repo():
       PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#> 
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> 
 
-      SELECT ?nome ?uri ?contato ?descricao ?responsavel ?avatar
+      SELECT ?nome ?uri ?contato ?descricao ?responsavel ?avatar ?licenca
       WHERE {{
         ?repo rpa:uri ?uri.
         ?repo rpa:nome ?nome.
@@ -219,6 +225,7 @@ def get_sparq_repo():
         OPTIONAL {{ ?repo rpa:descricao ?descricao. }}
         OPTIONAL {{ ?repo rpa:responsavel ?responsavel. }}
         OPTIONAL {{ ?repo rpa:avatar ?avatar. }}
+        OPTIONAL {{ ?repo dc:license ?licenca. }}
         %filter%
       }} ORDER BY ?nome
       """
