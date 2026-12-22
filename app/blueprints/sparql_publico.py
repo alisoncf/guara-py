@@ -244,7 +244,8 @@ def _validar_consulta(texto):
     if nome not in ('SelectQuery', 'AskQuery', 'ConstructQuery', 'DescribeQuery'):
         raise ConsultaRejeitada('Somente SELECT, ASK, CONSTRUCT e DESCRIBE são aceitos.')
 
-    if 'datasetClause' in consulta:
+    # O rdflib 7.0 põe um datasetClause vazio em todo ASK: só recusa se houver FROM.
+    if 'datasetClause' in consulta and consulta['datasetClause']:
         raise ConsultaRejeitada(
             'FROM / FROM NAMED não são permitidos; use GRAPH <...> { } dentro do WHERE.')
 
