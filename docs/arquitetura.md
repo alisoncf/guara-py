@@ -44,6 +44,7 @@ A URI de um repositório é `https://guara.ueg.br/fuseki/<slug>`, e os objetos d
 | `SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR` | `1` faz o limite por IP (SPARQL público e busca) usar o IP de `X-Forwarded-For`. Ligue só atrás do Nginx; sem isso, todo o tráfego que vem pelo Nginx conta como um IP só. |
 | `OLLAMA_URL`, `OLLAMA_MODELO` | Busca em linguagem natural (RF11). Padrões: `http://ollama:11434` e `qwen3.5:4b`. |
 | `BUSCA_REQUISICOES_POR_MINUTO` | Limite por IP da busca em linguagem natural (padrão 30). |
+| `VISOES_REQUISICOES_POR_MINUTO` | Limite por IP de `/busca/visoes` (mapa e linha do tempo de uma lista de objetos; padrão 60). |
 | `FLASK_ENV` | `development` desliga o TLS próprio do Flask e liga o Swagger. |
 | `SWAGGER_ATIVO` | `1` liga e `0` desliga o Swagger, qualquer que seja o `FLASK_ENV`. |
 

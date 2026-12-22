@@ -22,6 +22,7 @@ Variáveis de ambiente:
     OLLAMA_URL                    (padrão http://ollama:11434)
     OLLAMA_MODELO                 (padrão qwen3.5:4b)
     BUSCA_REQUISICOES_POR_MINUTO  (padrão 30, por IP; ver app/limite_requisicoes.py)
+    VISOES_REQUISICOES_POR_MINUTO (padrão 60, por IP, para /busca/visoes)
 
 Registro em app/__init__.py:
     from app.blueprints.buscaia import buscaia_app
@@ -47,12 +48,17 @@ OLLAMA_TIMEOUT = 60
 # A rota é pública e cada pergunta ocupa o modelo: mesmo limite por IP do
 # SPARQL público, com contador próprio.
 _limite = LimitePorIP(int(os.getenv('BUSCA_REQUISICOES_POR_MINUTO', '30')))
+# /busca/visoes não usa IA, mas cada troca de visão é uma consulta: limite
+# próprio, um pouco mais folgado.
+_limite_visoes = LimitePorIP(int(os.getenv('VISOES_REQUISICOES_POR_MINUTO', '60')))
 
 DIMENSOES = ('oque', 'quem', 'onde', 'quando')
 PERGUNTAS = DIMENSOES + ('listar',)
 MAX_PERGUNTA = 300
 MAX_TERMO = 80
 LIMITE = 200
+LOTE_VISOES = 200
+MAX_URIS_VISOES = 2000
 
 
 # ---------------------------------------------------------------------------
@@ -319,9 +325,11 @@ def montar_resposta(formulario, linhas):
 
 
 def consulta_visoes(uris):
-    """Lugares e tempos dos registros encontrados (deles mesmos ou do
-    evento a que estão ligados), para o mapa e a linha do tempo de
-    qualquer busca, não só das perguntas "onde" e "quando"."""
+    """Lugares e tempos dos registros (deles mesmos ou do evento a que
+    estão ligados), para o mapa e a linha do tempo de qualquer busca, não
+    só das perguntas "onde" e "quando". Um Lugar vai para o mapa como ele
+    mesmo (o obj:onde dele é o lugar maior, que só poluiria o mapa); um
+    Tempo vai para a linha do tempo como ele mesmo."""
     if not uris:
         return None
     valores = ' '.join(f'<{validar_uri_sparql(u)}>' for u in uris)
@@ -330,9 +338,15 @@ def consulta_visoes(uris):
         (COALESCE(?latW, ?latG) AS ?lat) (COALESCE(?lonW, ?lonG) AS ?lon)
     WHERE {{
         VALUES ?obj {{ {valores} }}
-        {{ ?obj obj:oque?/obj:onde ?resp . BIND("onde" AS ?dim) }}
+        {{ ?obj obj:oque?/obj:onde ?resp . BIND("onde" AS ?dim)
+           FILTER NOT EXISTS {{ ?obj a obj:Lugar }} }}
         UNION
-        {{ ?obj obj:oque?/obj:quando ?resp . BIND("quando" AS ?dim) }}
+        {{ ?obj obj:oque?/obj:quando ?resp . BIND("quando" AS ?dim)
+           FILTER NOT EXISTS {{ ?obj a obj:Tempo }} }}
+        UNION
+        {{ ?obj a obj:Lugar . BIND(?obj AS ?resp) BIND("onde" AS ?dim) }}
+        UNION
+        {{ ?obj a obj:Tempo . BIND(?obj AS ?resp) BIND("quando" AS ?dim) }}
         ?resp dc:title ?respTitulo .
         OPTIONAL {{ ?resp obj:dataInicio|schema:startDate ?respInicio . }}
         OPTIONAL {{ ?resp wgs84:lat ?latW . ?resp wgs84:long ?lonW . }}
@@ -424,13 +438,50 @@ def buscar():
         r.raise_for_status()
         resposta = montar_resposta(formulario, r.json()['results']['bindings'])
 
-        visoes = {'lugares': [], 'tempos': []}
-        consulta = consulta_visoes([reg['uri'] for reg in resposta['registros']])
+        visoes = buscar_visoes(repo, [reg['uri'] for reg in resposta['registros']])
+        return jsonify(resposta | visoes | {'origem': origem})
+
+    except Exception as e:
+        return erro_requisicao(e)
+
+
+def buscar_visoes(repo, uris):
+    """Lugares e tempos de uma lista de URIs, em lotes (o VALUES de uma
+    consulta só não deve crescer sem limite)."""
+    linhas = []
+    for inicio in range(0, len(uris), LOTE_VISOES):
+        consulta = consulta_visoes(uris[inicio:inicio + LOTE_VISOES])
         if consulta:
             r = sparql_select(repo, consulta)
             r.raise_for_status()
-            visoes = montar_visoes(r.json()['results']['bindings'])
-        return jsonify(resposta | visoes | {'origem': origem})
+            linhas.extend(r.json()['results']['bindings'])
+    return montar_visoes(linhas)
+
+
+@buscaia_app.route('/visoes', methods=['POST'])
+@limitar(_limite_visoes)
+def visoes():
+    """POST /busca/visoes
+    {"repository": "<uri do repositório>", "uris": ["<uri>", ...]}
+    -> {"lugares": [...], "tempos": [...]}, como na busca, para o mapa e a
+    linha do tempo de qualquer lista de objetos (ex.: Explorar coleções).
+    Não usa IA.
+    """
+    try:
+        dados = request.get_json(silent=True) or {}
+        repo = dados.get('repository')
+        uris = dados.get('uris')
+        if not repo or not isinstance(uris, list):
+            return jsonify({'error': 'Invalid input',
+                            'message': "Informe 'repository' e a lista 'uris'"}), 400
+        if len(uris) > MAX_URIS_VISOES:
+            return jsonify({'error': 'Invalid input',
+                            'message': f'No máximo {MAX_URIS_VISOES} URIs por vez'}), 400
+        slug_repositorio(repo)
+        uris = list(dict.fromkeys(str(u) for u in uris if u))
+        for uri in uris:
+            validar_uri_sparql(uri)  # ValueError -> 400
+        return jsonify(buscar_visoes(repo, uris))
 
     except Exception as e:
         return erro_requisicao(e)

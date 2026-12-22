@@ -58,6 +58,7 @@ Exemplo: "onde acontecem as festas do Divino?" vira `{ "pergunta": "onde", "oque
 | RN11.08 | Em `onde`, valem `obj:onde`, `obj:localNascimento` e `obj:localMorte`, e a busca sobe a cadeia "está contido em" (`obj:onde*`): "Goiás" encontra o que está na Cidade de Goiás. |
 | RN11.09 | Até 200 linhas de resultado por busca. |
 | RN11.11 | Toda busca devolve também os lugares (`lugares`, com coordenadas) e os tempos (`tempos`) dos registros encontrados, deles mesmos ou do evento a que estão ligados. O front mostra os botões Mapa, Linha do tempo e Cartões conforme o que houver, com ou sem IA; `exibir` só diz qual visão abre primeiro. |
+| RN11.12 | `POST /busca/visoes` devolve `lugares` e `tempos` de qualquer lista de objetos (até 2000 URIs), sem IA, para o mapa e a linha do tempo de Explorar coleções. Um Lugar aparece como ele mesmo (não pelo lugar maior), e um Tempo também. Limite próprio de 60 requisições por minuto por IP (`VISOES_REQUISICOES_POR_MINUTO`). |
 | RN11.10 | Até 30 buscas por minuto por IP (`BUSCA_REQUISICOES_POR_MINUTO`); acima disso, 429 com `Retry-After: 60`. É o mesmo limite do SPARQL público ([RF12](RF12-sparql-publico.md)), com contador próprio (`app/limite_requisicoes.py`). |
 
 ## Fluxo
