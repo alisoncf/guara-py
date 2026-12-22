@@ -65,6 +65,7 @@ classDiagram
 | `obj:dimensao` | relação | Objeto dimensional → `obj:Pessoa`, `obj:Lugar`, `obj:Tempo` ou `obj:Evento` (repete o `rdf:type`). |
 | `obj:temRelacao` | relação | Ligação genérica a outro recurso. |
 | `schema:associatedMedia` | literal | Caminho do arquivo ou link de uma mídia. |
+| `obj:transcricao` | texto | Transcrição do objeto físico (texto de documento, inscrições, falas de áudio e vídeo). Campo de texto longo na aba "Outros dados" de todos os tipos físicos; um valor por objeto. |
 | `obj:alcunha` | texto | Apelido da pessoa. |
 | `obj:dataNascimento`, `obj:dataMorte`, `obj:dataInicio`, `obj:dataFim` | data | `AAAA` (`xsd:gYear`), `AAAA-MM` (`xsd:gYearMonth`) ou `AAAA-MM-DD` (`xsd:date`). Início e fim equivalem a `schema:startDate` e `schema:endDate`. |
 | `obj:periodicidade` | texto | Única, Semanal, Mensal, Semestral, Anual, Bienal ou Irregular. Opcional. |
@@ -112,11 +113,11 @@ O vocabulário define os campos de "Outros dados" de cada tipo de objeto. Fica e
 
 | Perfil | Tipo | Campos |
 |---|---|---|
-| Bibliotecário | `obj:Bibliotecario` | `gv:isbn`, `gv:editora` |
-| Arqueológico | `obj:Arqueologico` | `gv:sitioArqueologico`, `gv:periodoHistorico` |
-| Museológico | `obj:Museologico` | `gv:numeroTombo`, `gv:periodoHistorico`, `gv:dataProducao` |
-| Arquivístico-documental | `obj:ArquivisticoDocumental` | `gv:tipologiaDocumental`, `gv:suporte` |
-| Imagético-sonoro | `obj:ImageticoSonoro` | `gv:suporte`, `obj:duracao` (`xsd:duration`; digitada `01:20:00`), `gv:dataProducao` |
+| Bibliotecário | `obj:Bibliotecario` | `gv:isbn`, `gv:editora`, `obj:transcricao` |
+| Arqueológico | `obj:Arqueologico` | `gv:sitioArqueologico`, `gv:periodoHistorico`, `obj:transcricao` |
+| Museológico | `obj:Museologico` | `gv:numeroTombo`, `gv:periodoHistorico`, `gv:dataProducao`, `obj:transcricao` |
+| Arquivístico-documental | `obj:ArquivisticoDocumental` | `gv:tipologiaDocumental`, `gv:suporte`, `obj:transcricao` |
+| Imagético-sonoro | `obj:ImageticoSonoro` | `gv:suporte`, `obj:duracao` (`xsd:duration`; digitada `01:20:00`), `gv:dataProducao`, `obj:transcricao` |
 | Pessoa, Lugar, Tempo, Evento | `obj:Pessoa` etc. | sem campos próprios (os dados básicos estão na microontologia) |
 
 ## Usuários (SQLite)

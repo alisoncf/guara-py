@@ -68,6 +68,13 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 | Onde | Vale `obj:onde`, `obj:localNascimento` e `obj:localMorte`, subindo a cadeia "está contido em" (`obj:onde*`). | Implementado |
 | Exibição | Mapa (pergunta "onde" com coordenadas), linha do tempo (pergunta "quando", ordenada por `obj:dataInicio`, ano ou mês) ou cartões, com link para cada registro. | Implementado |
 
+### 21/12/2026 — transcrição nos tipos físicos
+
+- Todos os perfis de tipo físico (bibliográfico, arqueológico, museológico, arquivístico-documental e imagético-sonoro) ganham o campo **Transcrição**, de texto longo.
+- O campo grava `obj:transcricao`, que já existia em `objetos.owl` e nunca tinha sido usada: reaproveita a propriedade em vez de criar uma nova.
+- É onde o texto do GSCAN (OCR de PDF e imagem) e as transcrições de áudio e vídeo vão entrar, sempre como sugestão revisada pelo curador.
+- Um valor por objeto. De qual mídia veio cada parte fica fora do grafo, porque hoje a mídia é só um literal (`schema:associatedMedia`) e não tem identidade própria.
+
 ## Ainda pendentes
 
 - **Excluir coleção com objetos:** a exclusão de coleção confere subclasses, mas ainda não confere se há objetos físicos na coleção ([RF04](requisitos/RF04-colecoes.md)).
@@ -80,3 +87,8 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 - **Outros dados básicos de Pessoa e Evento** (ocupação, gênero, organizador): avaliar.
 - **Subtipos de objetos dimensionais** (por exemplo, Festa popular como subtipo de Evento, com perfil próprio).
 - **Etapas seguintes do vocabulário:** atributos criados por curadores (com níveis de curadoria e governança a definir) e catálogo de ontologias externas para reaproveitamento.
+- **Cache dos embeddings da recomendação:** hoje `/recomendacao/sugerir` recalcula os embeddings de todo o acervo dimensional a cada chamada. Guardar por URI + hash do texto e recalcular só o que é novo ou mudou ([RF10](requisitos/RF10-sugerir-ligacoes.md)).
+- **Comparar modelos de embeddings:** `rufimelo/bert-large-portuguese-cased-sts` (atual) × `intfloat/multilingual-e5-base` (já adotado no classificador da BNCC), com `avaliar_recall_e_mrr` e as ligações confirmadas pelos curadores. O e5 exige os prefixos `query: ` e `passage: `. O resultado entra numa nova versão do trabalho do SHB 2026 (próxima versão ou evento); a versão final do SHB (anais/livro) mantém o STS.
+- **Dimensão do modelo atual:** a página do `rufimelo/bert-large-portuguese-cased-sts` se contradiz (BERTimbau large ou base; 1024 ou 768 dimensões). Conferir com `get_sentence_embedding_dimension()` e citar o modelo pelo nome exato.
+- **Extração de entidades no cadastro:** sugerir pessoas, lugares, eventos e datas a partir da descrição (dicionário com o acervo e os municípios do IBGE, `qwen3.5:4b` para nomes novos, regras para datas). O curador confirma cada ligação; nada é gravado sozinho ([RF10](requisitos/RF10-sugerir-ligacoes.md)).
+- **Ajuste fino do modelo de embeddings** (futuro): usar as ligações confirmadas pelos curadores como pares de treino para especializar o modelo no domínio do patrimônio.
