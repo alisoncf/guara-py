@@ -856,6 +856,51 @@ paths:
               schema: {$ref: "#/components/schemas/Erro"}
         "500": {$ref: "#/components/responses/ErroInterno"}
 
+  /busca/visoes:
+    post:
+      tags: [IA]
+      summary: Lugares e tempos de uma lista de objetos
+      description: |
+        Mapa e linha do tempo para qualquer lista de objetos (por exemplo, o resultado filtrado
+        de Explorar coleções), no mesmo formato de `lugares` e `tempos` da busca. Não usa IA.
+        Os lugares e tempos vêm do próprio objeto ou do evento a que ele está ligado (obj:oque);
+        um Lugar aparece como ele mesmo, e um Tempo também. Até 2000 URIs por chamada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repository, uris]
+              properties:
+                repository: {$ref: "#/components/schemas/UriRepositorio"}
+                uris:
+                  type: array
+                  maxItems: 2000
+                  items: {type: string}
+            example: {repository: "https://guara.ueg.br/fuseki/festas_populares", uris: ["https://guara.ueg.br/fuseki/festas_populares#1a2b3c"]}
+      responses:
+        "200":
+          description: Lugares (com coordenadas) e tempos dos objetos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lugares:
+                    type: array
+                    items: {$ref: "#/components/schemas/RecursoBusca"}
+                  tempos:
+                    type: array
+                    items: {$ref: "#/components/schemas/RecursoBusca"}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "429":
+          description: Limite de requisições por minuto do IP excedido (cabeçalho Retry-After)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Erro"}
+        "500": {$ref: "#/components/responses/ErroInterno"}
+
   /sparql/:
     get:
       tags: [SPARQL público]
