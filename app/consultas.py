@@ -163,22 +163,28 @@ def get_sparq_all():
                     """
 
 def get_sparq_obj():
+    # Uma linha por objeto: coleções e tipos vêm juntos ("a, b"), e os
+    # textos com SAMPLE. Sem isso, um objeto em duas coleções aparecia duas
+    # vezes na lista.
     return get_prefix() + """
-    SELECT DISTINCT ?obj ?titulo ?resumo ?descricao ?colecao (GROUP_CONCAT(DISTINCT ?tipo; SEPARATOR=", ") AS ?tipos)
+    SELECT ?obj (SAMPLE(?tit) AS ?titulo) (SAMPLE(?res) AS ?resumo)
+        (SAMPLE(?desc) AS ?descricao)
+        (GROUP_CONCAT(DISTINCT STR(?col); SEPARATOR=", ") AS ?colecao)
+        (GROUP_CONCAT(DISTINCT STR(?tipo); SEPARATOR=", ") AS ?tipos)
     WHERE {
         ?obj a obj:ObjetoFisico.
-        ?obj dc:title ?titulo.
-        ?obj dc:abstract ?resumo.
-        OPTIONAL { ?obj dc:description ?descricao . }
-        OPTIONAL { ?obj obj:colecao ?colecao. }
+        ?obj dc:title ?tit.
+        ?obj dc:abstract ?res.
+        OPTIONAL { ?obj dc:description ?desc . }
+        OPTIONAL { ?obj obj:colecao ?col. }
         OPTIONAL { ?obj obj:tipoFisico ?tipo. }
         FILTER (
             CONTAINS(LCASE(STR(?obj)), LCASE("%keyword%")) ||
-            CONTAINS(LCASE(STR(?titulo)), LCASE("%keyword%")) ||
-            CONTAINS(LCASE(STR(?resumo)), LCASE("%keyword%"))
+            CONTAINS(LCASE(STR(?tit)), LCASE("%keyword%")) ||
+            CONTAINS(LCASE(STR(?res)), LCASE("%keyword%"))
         )
     }
-    GROUP BY ?obj ?titulo ?resumo ?colecao ?descricao
+    GROUP BY ?obj
             """
 
 def get_sparq_class():
