@@ -1,0 +1,46 @@
+# Mapa da planilha "Captação de Dados de Festas Populares (respostas)",
+# exportada do Google Forms. Usado por scripts/importar_planilha.py.
+#
+# Cada linha da planilha vira (ou completa) um Evento do repositório.
+# E-mail, telefone e carimbo de data/hora não estão no mapa: nunca entram
+# no grafo, que é público pelo SPARQL.
+
+dimensao: Evento
+
+# Coluna -> início do cabeçalho na planilha (sem diferença de maiúsculas
+# e acentos). Os cabeçalhos do Forms são longos; basta o começo.
+colunas:
+  titulo: "Qual o nome da festa?"
+  tipo: "Qual o tipo da festa?"
+  municipio: "Em qual município é realizada?"
+  data: "Qual a data ou período da festa?"
+  resumo: "Breve descrição e histórico da festa"
+  descricao: "Breve relato sobre a programação"
+  agentes: "Indique os mestres/mestras culturais"
+  referencias: "Links para produções autorais"
+  # midias: "Fotografias, vídeos e outras mídias"
+  #   Desligado: são links do Google Drive, e a aba Mídias do front-end
+  #   espera arquivos enviados ao Guará (um link do Drive aparece como
+  #   mídia quebrada). Os arquivos serão baixados e enviados depois.
+  autor: "Qual seu nome?"
+  consentimento: "Aceita ter esse conteúdo divulgado"
+
+# Resposta da coluna "consentimento" (início do texto). Qualquer outra
+# resposta (ex.: "Talvez") deixa a linha de fora.
+consentimento:
+  com_autor: "Sim, com identificação"
+  sem_autor: "Sim, sem identificação"
+
+# Tipo da festa -> rótulo da coleção do repositório (obj:colecao).
+# Coleção que ainda não existe é criada abaixo de Acervo.
+colecoes:
+  Folia: Folia
+  Romaria: Romaria
+  Cavalhada: Cavalhada
+  Congada: Congada
+  Festa de Colheita: Festa de colheita
+  "Outras celebrações, ritos e rituais": Outras celebrações
+
+# Município do IBGE -> título do Lugar já cadastrado com outro nome.
+lugares_apelidos:
+  Goiás: Cidade de Goiás (Vila Boa)

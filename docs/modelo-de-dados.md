@@ -65,6 +65,9 @@ classDiagram
 | `obj:dimensao` | relação | Objeto dimensional → `obj:Pessoa`, `obj:Lugar`, `obj:Tempo` ou `obj:Evento` (repete o `rdf:type`). |
 | `obj:temRelacao` | relação | Ligação genérica a outro recurso. |
 | `schema:associatedMedia` | literal | Caminho do arquivo ou link de uma mídia. |
+| `dc:temporal` | texto | Quando acontece, no texto original da fonte ("Último final de semana de junho"). Usado pela importação de planilhas. |
+| `dc:references` | texto | Referência ou link de uma produção sobre o objeto (pesquisa, livro, vídeo). Um valor por referência. |
+| `dc:contributor` | texto | Quem contribuiu com o registro (por exemplo, o pesquisador que respondeu à captação), só com autorização para identificar. Não é `obj:quem`, que liga as pessoas do objeto. |
 | `obj:transcricao` | texto | Transcrição do objeto físico (texto de documento, inscrições, falas de áudio e vídeo). Campo de texto longo na aba "Outros dados" de todos os tipos físicos; um valor por objeto. |
 | `obj:alcunha` | texto | Apelido da pessoa. |
 | `obj:dataNascimento`, `obj:dataMorte`, `obj:dataInicio`, `obj:dataFim` | data | `AAAA` (`xsd:gYear`), `AAAA-MM` (`xsd:gYearMonth`) ou `AAAA-MM-DD` (`xsd:date`). Início e fim equivalem a `schema:startDate` e `schema:endDate`. |
@@ -120,10 +123,11 @@ O vocabulário define os campos de "Outros dados" de cada tipo de objeto. Fica e
 | Imagético-sonoro | `obj:ImageticoSonoro` | `gv:suporte`, `obj:duracao` (`xsd:duration`; digitada `01:20:00`), `gv:dataProducao`, `obj:transcricao` |
 | Pessoa, Lugar, Tempo, Evento | `obj:Pessoa` etc. | sem campos próprios (os dados básicos estão na microontologia) |
 
-## Usuários (SQLite)
+## Banco relacional (SQLite)
 
 | Tabela | Conteúdo |
 |---|---|
 | `usuarios` | slug, nome, e-mail (único), hash da senha, permissão (`admin` ou `curador`), data de criação |
 | `usuario_repositorio` | Repositórios (slugs) a que cada usuário está vinculado |
 | `sessoes` | Tokens de sessão e validade (24 horas) |
+| `importacoes` | Linhas de planilha já importadas: hash do arquivo, linha, repositório, URI gravada, situação e data. Evita gravar duas vezes. |
