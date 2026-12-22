@@ -131,6 +131,73 @@ paths:
         "403": {$ref: "#/components/responses/Proibido"}
         "409": {$ref: "#/components/responses/Mensagem"}
 
+  /acesso/senha:
+    post:
+      tags: [Acesso]
+      summary: Trocar a própria senha
+      description: |
+        Confere a senha atual e grava a nova (mínimo de 8 caracteres). As sessões abertas são
+        encerradas; a resposta traz um token novo para continuar logado.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [senha_atual, senha_nova]
+              properties:
+                senha_atual: {type: string, format: password}
+                senha_nova: {type: string, format: password, minLength: 8, maxLength: 128}
+      responses:
+        "200":
+          description: Senha trocada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  token: {type: string}
+                  validade: {type: string, format: date-time}
+        "400": {description: "Senha atual não confere, ou senha nova inválida ou igual à atual"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /acesso/admin/senha:
+    post:
+      tags: [Acesso]
+      summary: Redefinir a senha de um usuário (adm)
+      description: |
+        Grava a senha nova (mínimo de 8 caracteres) e encerra as sessões do usuário. Se o adm
+        redefinir a própria senha, a resposta traz um token novo.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, senha_nova]
+              properties:
+                usuario: {type: string, description: Slug do usuário}
+                senha_nova: {type: string, format: password, minLength: 8, maxLength: 128}
+      responses:
+        "200":
+          description: Senha redefinida
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  token: {type: string, description: Só quando o adm redefine a própria senha}
+                  validade: {type: string, format: date-time}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "404": {description: Usuário não encontrado}
+
   /repositorios/list:
     get:
       tags: [Repositórios]
