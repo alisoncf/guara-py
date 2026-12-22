@@ -147,7 +147,7 @@ paths:
     post:
       tags: [Repositórios]
       summary: Criar repositório (adm)
-      description: Cadastra em `repositoriosamigos`, cria o dataset TDB2 no Fuseki e a classe raiz `:Acervo`.
+      description: Usa o dataset TDB2 que já existe no Fuseki ou cria um, cadastra em `repositoriosamigos` e cria a classe raiz `:Acervo`.
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -178,7 +178,18 @@ paths:
         "400": {$ref: "#/components/responses/Invalido"}
         "401": {$ref: "#/components/responses/NaoAutenticado"}
         "403": {$ref: "#/components/responses/Proibido"}
-        "409": {description: Identificador já cadastrado}
+        "409":
+          description: |
+            Identificador já cadastrado, ou o Fuseki não deixou a API criar o dataset. Neste caso,
+            `comando_servidor` traz o comando para criá-lo no servidor; depois, repita o pedido.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  comando_servidor: {type: string}
+                  slug: {type: string}
         "502": {$ref: "#/components/responses/ErroFuseki"}
 
   /repositorios/upload_avatar:
