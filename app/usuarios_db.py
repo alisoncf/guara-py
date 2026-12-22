@@ -144,6 +144,25 @@ def vincular_repositorios(usuario_id, repositorios):
             [(usuario_id, repo) for repo in repositorios])
 
 
+def desvincular_repositorio(usuario_id, repositorio):
+    """Tira do usuário o acesso a um repositório. True se ele tinha."""
+    with conexao() as con:
+        return con.execute(
+            "DELETE FROM usuario_repositorio WHERE usuario_id = ? AND repositorio = ?",
+            (usuario_id, repositorio)).rowcount > 0
+
+
+def usuarios_do_repositorio(repositorio):
+    """Usuários com acesso ao repositório (sem a senha)."""
+    with conexao() as con:
+        linhas = con.execute(
+            "SELECT u.id, u.slug, u.username, u.email, u.permissao FROM usuarios u "
+            "JOIN usuario_repositorio r ON r.usuario_id = u.id "
+            "WHERE r.repositorio = ? ORDER BY u.username COLLATE NOCASE",
+            (repositorio,)).fetchall()
+        return [dict(linha) for linha in linhas]
+
+
 def definir_senha(slug, senha_hash):
     """Troca a senha e encerra as sessões abertas do usuário."""
     with conexao() as con:

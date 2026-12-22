@@ -162,6 +162,7 @@ paths:
                 contato: {type: string}
                 descricao: {type: string}
                 responsavel: {type: string}
+                licenca: {type: string, description: "Licença do conteúdo: URI de uma licença Creative Commons 4.0 ou CC0 (opcional)", example: "https://creativecommons.org/licenses/by-nc-sa/4.0/"}
       responses:
         "200":
           description: Criado (ou criado com aviso, se a classe Acervo falhou)
@@ -177,6 +178,7 @@ paths:
         "400": {$ref: "#/components/responses/Invalido"}
         "401": {$ref: "#/components/responses/NaoAutenticado"}
         "403": {$ref: "#/components/responses/Proibido"}
+        "409": {description: Identificador já cadastrado}
         "502": {$ref: "#/components/responses/ErroFuseki"}
 
   /repositorios/upload_avatar:
@@ -207,6 +209,162 @@ paths:
         "400": {$ref: "#/components/responses/Invalido"}
         "401": {$ref: "#/components/responses/NaoAutenticado"}
         "403": {$ref: "#/components/responses/Proibido"}
+
+  /repositorios/admin:
+    get:
+      tags: [Repositórios]
+      summary: Situação dos repositórios (adm)
+      description: Cadastro, dataset no Fuseki, contagem de objetos e usuários com acesso de cada repositório, mais os datasets sem cadastro.
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Situação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  repositorios:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        slug: {type: string}
+                        uri: {type: string}
+                        nome: {type: string}
+                        descricao: {type: string}
+                        contato: {type: string}
+                        responsavel: {type: string}
+                        avatar: {type: string}
+                        licenca: {type: string}
+                        dataset_existe: {type: boolean, nullable: true, description: null se a API de admin do Fuseki não respondeu}
+                        contagens:
+                          type: object
+                          nullable: true
+                          properties:
+                            fisicos: {type: integer}
+                            dimensionais: {type: integer}
+                        curadores:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              slug: {type: string}
+                              username: {type: string}
+                              email: {type: string}
+                              permissao: {type: string}
+                  datasets_sem_cadastro:
+                    type: array
+                    nullable: true
+                    items: {type: string}
+                  licencas:
+                    type: object
+                    description: Licenças aceitas (URI -> rótulo)
+                    additionalProperties: {type: string}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+
+  /repositorios/update:
+    post:
+      tags: [Repositórios]
+      summary: Alterar repositório (adm)
+      description: Altera nome, descrição, contato e responsável. O identificador não muda.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, nome]
+              properties:
+                slug: {type: string, example: jornal_forca_jovem}
+                nome: {type: string}
+                descricao: {type: string}
+                contato: {type: string}
+                responsavel: {type: string}
+                licenca: {type: string, description: URI da licença do conteúdo; vazio tira a licença}
+      responses:
+        "200": {description: Alterado}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "404": {description: Repositório não cadastrado}
+
+  /repositorios/remove:
+    post:
+      tags: [Repositórios]
+      summary: Remover repositório do cadastro (adm)
+      description: Apaga o cadastro e os vínculos de usuários. O dataset no Fuseki não é apagado.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, confirmacao]
+              properties:
+                slug: {type: string, example: jornal_forca_jovem}
+                confirmacao: {type: string, description: O nome do repositório}
+      responses:
+        "200":
+          description: Removido do cadastro
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  slug: {type: string}
+                  curadores_desvinculados: {type: array, items: {type: string}}
+                  dataset_mantido: {type: boolean, nullable: true}
+        "400": {$ref: "#/components/responses/Invalido"}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "404": {description: Repositório não cadastrado}
+
+  /repositorios/curadores/vincular:
+    post:
+      tags: [Repositórios]
+      summary: Dar acesso a um usuário existente (adm)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, email]
+              properties:
+                slug: {type: string, example: jornal_forca_jovem}
+                email: {type: string}
+      responses:
+        "200": {description: Vinculado}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "404": {description: Usuário ou repositório não encontrado}
+
+  /repositorios/curadores/desvincular:
+    post:
+      tags: [Repositórios]
+      summary: Tirar o acesso de um usuário (adm)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, usuario]
+              properties:
+                slug: {type: string, example: jornal_forca_jovem}
+                usuario: {type: string, description: Slug do usuário}
+      responses:
+        "200": {description: Desvinculado}
+        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "403": {$ref: "#/components/responses/Proibido"}
+        "404": {description: Usuário sem acesso ou não encontrado}
 
   /classapi/list:
     post:

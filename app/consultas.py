@@ -217,7 +217,7 @@ def get_sparq_repo():
       PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#> 
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> 
 
-      SELECT ?nome ?uri ?contato ?descricao ?responsavel ?avatar
+      SELECT ?nome ?uri ?contato ?descricao ?responsavel ?avatar ?licenca
       WHERE {{
         ?repo rpa:uri ?uri.
         ?repo rpa:nome ?nome.
@@ -225,6 +225,7 @@ def get_sparq_repo():
         OPTIONAL {{ ?repo rpa:descricao ?descricao. }}
         OPTIONAL {{ ?repo rpa:responsavel ?responsavel. }}
         OPTIONAL {{ ?repo rpa:avatar ?avatar. }}
+        OPTIONAL {{ ?repo dc:license ?licenca. }}
         %filter%
       }} ORDER BY ?nome
       """
