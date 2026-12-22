@@ -12,6 +12,8 @@ Fluxo:
       -> consulta genérica sobre obj:oque / obj:quem / obj:onde / obj:quando
       -> resposta = os próprios registros, agrupados pela dimensão pedida,
          com uma indicação de como exibir (mapa, linha do tempo, cartões)
+      -> e, para qualquer busca, os lugares e os tempos dos registros
+         encontrados, para o front trocar de visão (mapa, linha do tempo)
 
 O front pode mostrar o formulário como etiquetas removíveis e reenviar
 só o "formulario" corrigido: aí a IA nem é chamada.
@@ -35,6 +37,7 @@ from flask import Blueprint, current_app, jsonify, request
 from app.consultas import get_prefix, normalizar_acentos, sparql_sem_acento
 from app.fuseki_utils import erro_requisicao, slug_repositorio, sparql_select
 from app.limite_requisicoes import LimitePorIP, limitar
+from app.blueprints.sparql_escape import validar_uri_sparql
 
 buscaia_app = Blueprint('buscaia_app', __name__)
 
@@ -182,13 +185,18 @@ _CAMINHOS = {
 }
 
 
-def montar_consulta(formulario):
+def montar_consulta(formulario, palavras_chave=False):
     """Uma consulta para qualquer acervo do Guará.
 
     Para cada dimensão preenchida, o registro casa se ele mesmo ou o
     evento a que está ligado (obj:oque) aponta para uma dimensão cujo
     título contém o termo. O caminho `obj:oque?/obj:onde` cobre os dois
     casos: o lugar do próprio registro ou o lugar do evento dele.
+
+    Com `palavras_chave` (busca sem IA, quando o termo é a frase inteira
+    do usuário), o "o quê" procura as palavras no título, no resumo e
+    nos títulos do lugar (e dos lugares que o contêm) e do tempo do
+    registro: "folias junho" acha a folia ligada ao Tempo "Junho".
     """
     blocos = []
     for dim in DIMENSOES:
@@ -197,7 +205,17 @@ def montar_consulta(formulario):
             continue
         x = f'?x_{dim}'
         caminho = _CAMINHOS.get(dim, f'obj:oque?/obj:{dim}')
-        if dim == 'oque':
+        if dim == 'oque' and palavras_chave:
+            texto = (f'CONCAT(STR(?t_{dim}), " ", COALESCE(STR(?r_{dim}), ""), " ", '
+                     f'COALESCE(STR(?l_{dim}), ""), " ", COALESCE(STR(?q_{dim}), ""))')
+            casar = f"""
+        {x} dc:title ?t_{dim} ;
+            a ?c_{dim} .
+        FILTER(?c_{dim} IN (obj:Evento, obj:ObjetoFisico))
+        OPTIONAL {{ {x} dc:abstract ?r_{dim} . }}
+        OPTIONAL {{ {x} obj:onde/obj:onde* ?lu_{dim} . ?lu_{dim} dc:title ?l_{dim} . }}
+        OPTIONAL {{ {x} obj:quando ?qu_{dim} . ?qu_{dim} dc:title ?q_{dim} . }}"""
+        elif dim == 'oque':
             # "o quê" é um evento ou um objeto físico: o próprio registro ou
             # o evento ligado a ele. O resumo só conta nos objetos físicos
             # (documentos sobre o assunto). Num evento, um resumo que só
@@ -300,6 +318,54 @@ def montar_resposta(formulario, linhas):
     }
 
 
+def consulta_visoes(uris):
+    """Lugares e tempos dos registros encontrados (deles mesmos ou do
+    evento a que estão ligados), para o mapa e a linha do tempo de
+    qualquer busca, não só das perguntas "onde" e "quando"."""
+    if not uris:
+        return None
+    valores = ' '.join(f'<{validar_uri_sparql(u)}>' for u in uris)
+    return get_prefix() + f"""
+    SELECT DISTINCT ?obj ?dim ?resp ?respTitulo ?respInicio
+        (COALESCE(?latW, ?latG) AS ?lat) (COALESCE(?lonW, ?lonG) AS ?lon)
+    WHERE {{
+        VALUES ?obj {{ {valores} }}
+        {{ ?obj obj:oque?/obj:onde ?resp . BIND("onde" AS ?dim) }}
+        UNION
+        {{ ?obj obj:oque?/obj:quando ?resp . BIND("quando" AS ?dim) }}
+        ?resp dc:title ?respTitulo .
+        OPTIONAL {{ ?resp obj:dataInicio|schema:startDate ?respInicio . }}
+        OPTIONAL {{ ?resp wgs84:lat ?latW . ?resp wgs84:long ?lonW . }}
+        OPTIONAL {{ ?resp geo:lat ?latG . ?resp geo:lon ?lonG . }}
+    }}"""
+
+
+def montar_visoes(linhas):
+    """{'lugares': [...], 'tempos': [...]}, no mesmo formato de `respostas`."""
+    def valor(linha, chave):
+        return linha.get(chave, {}).get('value')
+
+    visoes = {'onde': {}, 'quando': {}}
+    for linha in linhas:
+        grupos = visoes.get(valor(linha, 'dim'))
+        resp = valor(linha, 'resp')
+        if grupos is None or not resp:
+            continue
+        grupo = grupos.setdefault(resp, {
+            'uri': resp,
+            'titulo': (valor(linha, 'respTitulo') or '').strip(),
+            'inicio': valor(linha, 'respInicio'),
+            'lat': _numero(valor(linha, 'lat')),
+            'lon': _numero(valor(linha, 'lon')),
+            'registros': [],
+        })
+        uri = valor(linha, 'obj')
+        if uri not in grupo['registros']:
+            grupo['registros'].append(uri)
+    ordenar = lambda grupos: sorted(grupos.values(), key=lambda g: g['titulo'])
+    return {'lugares': ordenar(visoes['onde']), 'tempos': ordenar(visoes['quando'])}
+
+
 def _resumo(pergunta, registros, grupos):
     """Frase montada sem IA, só com o que o acervo devolveu."""
     n = len(registros)
@@ -349,14 +415,22 @@ def buscar():
                 return jsonify({'error': 'Invalid input', 'message': "Informe 'pergunta'"}), 400
             formulario, origem = interpretar(texto)
 
-        consulta = montar_consulta(formulario)
+        consulta = montar_consulta(formulario, palavras_chave=(origem == 'sem_ia'))
         if consulta is None:
-            return jsonify(montar_resposta(formulario, []) | {'origem': origem})
+            return jsonify(montar_resposta(formulario, [])
+                           | {'origem': origem, 'lugares': [], 'tempos': []})
 
         r = sparql_select(repo, consulta)
         r.raise_for_status()
-        linhas = r.json()['results']['bindings']
-        return jsonify(montar_resposta(formulario, linhas) | {'origem': origem})
+        resposta = montar_resposta(formulario, r.json()['results']['bindings'])
+
+        visoes = {'lugares': [], 'tempos': []}
+        consulta = consulta_visoes([reg['uri'] for reg in resposta['registros']])
+        if consulta:
+            r = sparql_select(repo, consulta)
+            r.raise_for_status()
+            visoes = montar_visoes(r.json()['results']['bindings'])
+        return jsonify(resposta | visoes | {'origem': origem})
 
     except Exception as e:
         return erro_requisicao(e)

@@ -831,17 +831,7 @@ paths:
                   respostas:
                     type: array
                     description: Recursos da dimensão perguntada (quem, onde ou quando)
-                    items:
-                      type: object
-                      properties:
-                        uri: {type: string}
-                        titulo: {type: string}
-                        inicio: {type: string, nullable: true, description: "obj:dataInicio do recurso (AAAA, AAAA-MM ou AAAA-MM-DD)"}
-                        lat: {type: number, nullable: true}
-                        lon: {type: number, nullable: true}
-                        registros:
-                          type: array
-                          items: {type: string, description: URI do registro}
+                    items: {$ref: "#/components/schemas/RecursoBusca"}
                   registros:
                     type: array
                     items:
@@ -850,6 +840,14 @@ paths:
                         uri: {type: string}
                         titulo: {type: string}
                         tipo: {type: string, enum: [registro, evento, pessoa, lugar, tempo]}
+                  lugares:
+                    type: array
+                    description: Lugares dos registros encontrados (para o mapa), em qualquer busca
+                    items: {$ref: "#/components/schemas/RecursoBusca"}
+                  tempos:
+                    type: array
+                    description: Tempos dos registros encontrados (para a linha do tempo), em qualquer busca
+                    items: {$ref: "#/components/schemas/RecursoBusca"}
         "400": {$ref: "#/components/responses/Invalido"}
         "429":
           description: Limite de requisições por minuto do IP excedido (cabeçalho Retry-After)
@@ -1023,6 +1021,18 @@ components:
           type: array
           items: {type: string}
 
+    RecursoBusca:
+      type: object
+      description: Lugar, tempo ou pessoa ligado aos registros encontrados
+      properties:
+        uri: {type: string}
+        titulo: {type: string}
+        inicio: {type: string, nullable: true, description: "obj:dataInicio do recurso (AAAA, AAAA-MM ou AAAA-MM-DD)"}
+        lat: {type: number, nullable: true}
+        lon: {type: number, nullable: true}
+        registros:
+          type: array
+          items: {type: string, description: URI do registro}
     FormularioBusca:
       type: object
       description: O que a busca entendeu. Termos com até 80 caracteres; null quando não citado.

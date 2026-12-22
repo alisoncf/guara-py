@@ -53,10 +53,11 @@ Exemplo: "onde acontecem as festas do Divino?" vira `{ "pergunta": "onde", "oque
 | RN11.03 | Sem a chave do Gemini, as rotas respondem 503; erro do Gemini é repassado com o status dele; resposta que não é JSON dá 502. |
 | RN11.04 | Na busca, a IA só preenche o formulário; o texto da resposta é montado a partir dos registros encontrados. O que vem do modelo ou do cliente é sempre validado: `pergunta` fora da lista vira `listar`, termos têm até 80 caracteres e termos sem palavra útil viram `null`. |
 | RN11.05 | A pergunta tem até 300 caracteres. Sem `repository`, ou sem `pergunta` e sem `formulario`, a resposta é 400. |
-| RN11.06 | Se o Ollama não responder (60 s), ou responder algo inválido ou vazio, a busca continua como busca por palavras (`origem: "sem_ia"`). |
+| RN11.06 | Se o Ollama não responder (60 s), ou responder algo inválido ou vazio, a busca continua como busca por palavras (`origem: "sem_ia"`). Nela, cada palavra da frase pode estar no título, no resumo, no título do lugar (ou de um lugar que o contém) ou no título do tempo do registro: "festas em junho" acha as festas ligadas ao Tempo "Junho". |
 | RN11.07 | Um registro casa com uma dimensão se ele, ou o evento a que está ligado (`obj:oque`), aponta para um recurso cujo título contém cada palavra do termo como palavra inteira, sem diferenciar maiúsculas nem acentos, com o "s" final opcional ("folias" acha "Folia de Reis"; "reis" não acha "Reinaldo"). Em `oque`, o recurso é um evento ou um objeto físico, e o resumo (`dc:abstract`) conta só nos objetos físicos: um evento que apenas cita o termo no resumo não entra, nem leva o lugar ou a data dele para a resposta. |
 | RN11.08 | Em `onde`, valem `obj:onde`, `obj:localNascimento` e `obj:localMorte`, e a busca sobe a cadeia "está contido em" (`obj:onde*`): "Goiás" encontra o que está na Cidade de Goiás. |
 | RN11.09 | Até 200 linhas de resultado por busca. |
+| RN11.11 | Toda busca devolve também os lugares (`lugares`, com coordenadas) e os tempos (`tempos`) dos registros encontrados, deles mesmos ou do evento a que estão ligados. O front mostra os botões Mapa, Linha do tempo e Cartões conforme o que houver, com ou sem IA; `exibir` só diz qual visão abre primeiro. |
 | RN11.10 | Até 30 buscas por minuto por IP (`BUSCA_REQUISICOES_POR_MINUTO`); acima disso, 429 com `Retry-After: 60`. É o mesmo limite do SPARQL público ([RF12](RF12-sparql-publico.md)), com contador próprio (`app/limite_requisicoes.py`). |
 
 ## Fluxo
