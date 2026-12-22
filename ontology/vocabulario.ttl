@@ -47,7 +47,7 @@ gv:multilinha a owl:AnnotationProperty ;
 
 #################################################################
 #    Propriedades do Guará usadas nos perfis
-#    (as de objetos.owl, como obj:duracao, são descritas lá)
+#    (as de objetos.owl, como obj:duracao e obj:transcricao, são descritas lá)
 #################################################################
 
 gv:isbn a owl:DatatypeProperty ;
@@ -92,7 +92,8 @@ gv:PerfilBibliotecario a sh:NodeShape ;
     rdfs:label "Bibliográfico"@pt ;
     gv:situacao "ativo" ;
     sh:property gv:PerfilBibliotecario-isbn ,
-                gv:PerfilBibliotecario-editora .
+                gv:PerfilBibliotecario-editora ,
+                gv:PerfilBibliotecario-transcricao .
 
 gv:PerfilBibliotecario-isbn a sh:PropertyShape ;
     sh:path gv:isbn ;
@@ -111,12 +112,23 @@ gv:PerfilBibliotecario-editora a sh:PropertyShape ;
     sh:order 2 ;
     gv:situacao "ativo" .
 
+gv:PerfilBibliotecario-transcricao a sh:PropertyShape ;
+    sh:path obj:transcricao ;
+    sh:name "Transcrição"@pt ;
+    sh:description "Texto do exemplar, de dedicatórias ou de anotações"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 3 ;
+    gv:multilinha true ;
+    gv:situacao "ativo" .
+
 gv:PerfilArqueologico a sh:NodeShape ;
     sh:targetClass obj:Arqueologico ;
     rdfs:label "Arqueológico"@pt ;
     gv:situacao "ativo" ;
     sh:property gv:PerfilArqueologico-sitioArqueologico ,
-                gv:PerfilArqueologico-periodoHistorico .
+                gv:PerfilArqueologico-periodoHistorico ,
+                gv:PerfilArqueologico-transcricao .
 
 gv:PerfilArqueologico-sitioArqueologico a sh:PropertyShape ;
     sh:path gv:sitioArqueologico ;
@@ -134,13 +146,24 @@ gv:PerfilArqueologico-periodoHistorico a sh:PropertyShape ;
     sh:order 2 ;
     gv:situacao "ativo" .
 
+gv:PerfilArqueologico-transcricao a sh:PropertyShape ;
+    sh:path obj:transcricao ;
+    sh:name "Transcrição"@pt ;
+    sh:description "Inscrições e marcas legíveis na peça"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 3 ;
+    gv:multilinha true ;
+    gv:situacao "ativo" .
+
 gv:PerfilMuseologico a sh:NodeShape ;
     sh:targetClass obj:Museologico ;
     rdfs:label "Museológico"@pt ;
     gv:situacao "ativo" ;
     sh:property gv:PerfilMuseologico-numeroTombo ,
                 gv:PerfilMuseologico-periodoHistorico ,
-                gv:PerfilMuseologico-dataProducao .
+                gv:PerfilMuseologico-dataProducao ,
+                gv:PerfilMuseologico-transcricao .
 
 gv:PerfilMuseologico-numeroTombo a sh:PropertyShape ;
     sh:path gv:numeroTombo ;
@@ -168,12 +191,23 @@ gv:PerfilMuseologico-dataProducao a sh:PropertyShape ;
     sh:order 3 ;
     gv:situacao "ativo" .
 
+gv:PerfilMuseologico-transcricao a sh:PropertyShape ;
+    sh:path obj:transcricao ;
+    sh:name "Transcrição"@pt ;
+    sh:description "Inscrições, legendas e textos presentes no objeto"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 4 ;
+    gv:multilinha true ;
+    gv:situacao "ativo" .
+
 gv:PerfilArquivisticoDocumental a sh:NodeShape ;
     sh:targetClass obj:ArquivisticoDocumental ;
     rdfs:label "Arquivístico-documental"@pt ;
     gv:situacao "ativo" ;
     sh:property gv:PerfilArquivisticoDocumental-tipologiaDocumental ,
-                gv:PerfilArquivisticoDocumental-suporte .
+                gv:PerfilArquivisticoDocumental-suporte ,
+                gv:PerfilArquivisticoDocumental-transcricao .
 
 gv:PerfilArquivisticoDocumental-tipologiaDocumental a sh:PropertyShape ;
     sh:path gv:tipologiaDocumental ;
@@ -193,13 +227,24 @@ gv:PerfilArquivisticoDocumental-suporte a sh:PropertyShape ;
     sh:order 2 ;
     gv:situacao "ativo" .
 
+gv:PerfilArquivisticoDocumental-transcricao a sh:PropertyShape ;
+    sh:path obj:transcricao ;
+    sh:name "Transcrição"@pt ;
+    sh:description "Texto integral do documento"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 3 ;
+    gv:multilinha true ;
+    gv:situacao "ativo" .
+
 gv:PerfilImageticoSonoro a sh:NodeShape ;
     sh:targetClass obj:ImageticoSonoro ;
     rdfs:label "Imagético-sonoro"@pt ;
     gv:situacao "ativo" ;
     sh:property gv:PerfilImageticoSonoro-suporte ,
                 gv:PerfilImageticoSonoro-duracao ,
-                gv:PerfilImageticoSonoro-dataProducao .
+                gv:PerfilImageticoSonoro-dataProducao ,
+                gv:PerfilImageticoSonoro-transcricao .
 
 gv:PerfilImageticoSonoro-suporte a sh:PropertyShape ;
     sh:path gv:suporte ;
@@ -226,6 +271,16 @@ gv:PerfilImageticoSonoro-dataProducao a sh:PropertyShape ;
     sh:datatype xsd:date ;
     sh:maxCount 1 ;
     sh:order 3 ;
+    gv:situacao "ativo" .
+
+gv:PerfilImageticoSonoro-transcricao a sh:PropertyShape ;
+    sh:path obj:transcricao ;
+    sh:name "Transcrição"@pt ;
+    sh:description "Falas e textos do áudio ou do vídeo"@pt ;
+    sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:order 4 ;
+    gv:multilinha true ;
     gv:situacao "ativo" .
 
 #################################################################
