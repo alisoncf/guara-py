@@ -1,5 +1,6 @@
 import os
 import re
+from urllib.parse import urlparse
 
 import requests
 from flask import Blueprint, request, jsonify, current_app
@@ -76,17 +77,6 @@ def seed_classe_acervo(uri_valor):
     return response
 
 
-def remover_registro_repositorio(repo_uri):
-    """Reverte o INSERT do registro do repositório em repositoriosamigos -
-    usado quando um passo posterior (criar o dataset) falha, pra não
-    deixar um repositório 'fantasma' listado sem dataset por trás."""
-    try:
-        atualizar_endpoint(load_config().get('repo_update_url'),
-                           f"DELETE WHERE {{ <{repo_uri}> ?p ?o }}")
-    except requests.exceptions.RequestException:
-        pass
-
-
 def consultar_repositorios(nome=None):
     """Consulta os repositórios cadastrados. Com `nome`, traz só o de
     nome igual (sem diferenciar maiúsculas/minúsculas)."""
@@ -153,10 +143,6 @@ def create():
         if _registro(slug) is not None:
             return jsonify({"error": "Conflict",
                             "message": f"Já existe um repositório com o identificador '{slug}'."}), 409
-        # Dataset que já existe no Fuseki sem cadastro: só cadastra.
-        datasets = _datasets_fuseki()
-        dataset_ja_existe = datasets is not None and slug in datasets
-
         licenca = _licenca_informada(data)
         licenca_part = f'; dct:license <{licenca}>' if licenca else ''
         nome = escapar_literal_sparql(data['nome'])
@@ -164,7 +150,28 @@ def create():
         descricao = escapar_literal_sparql(data['descricao'])
         responsavel = escapar_literal_sparql(data['responsavel'])
 
-        # Passo 1: cadastrar o repositório em repositoriosamigos.
+        # Passo 1: o dataset. Se já existe (criado no servidor, ou sem
+        # cadastro), é usado como está; senão, é criado pela API de
+        # administração do Fuseki. Vem antes do cadastro: se falhar, nada
+        # fica cadastrado pela metade.
+        existe = _dataset_existe(uri_valor)
+        if existe is None:
+            return jsonify({"error": "FusekiIndisponivel",
+                            "message": "Não foi possível consultar o Fuseki. Tente de novo."}), 502
+        if not existe:
+            dataset_response = criar_dataset_fuseki(slug)
+            if dataset_response.status_code not in (200, 201):
+                return jsonify({
+                    "error": "DatasetCreationFailed",
+                    "message": (
+                        f"O Fuseki não deixou a API criar o dataset ({dataset_response.status_code}). "
+                        f"Crie-o no servidor e clique em Criar de novo: "
+                        f"{comando_criar_dataset(slug)}"),
+                    "comando_servidor": comando_criar_dataset(slug),
+                    "slug": slug,
+                }), 409 if dataset_response.status_code in (401, 403) else 502
+
+        # Passo 2: cadastrar o repositório em repositoriosamigos.
         sparql_query = f"""
             PREFIX rpa:  <{NAMESPACE_REPO}/repositorios#>
             PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -182,17 +189,6 @@ def create():
         response = atualizar_endpoint(load_config().get('repo_update_url'), sparql_query)
         if response.status_code != 200:
             return resposta_fuseki(response)
-
-        # Passo 2: criar o dataset de verdade no Fuseki para o conteúdo
-        # deste repositório (o passo 1 só cadastra o nome/descrição).
-        dataset_response = None if dataset_ja_existe else criar_dataset_fuseki(slug)
-        if dataset_response is not None and dataset_response.status_code not in (200, 201):
-            remover_registro_repositorio(repo_uri)
-            return jsonify({
-                "error": "DatasetCreationFailed",
-                "message": f"Repositório não criado: falha ao criar o dataset no Fuseki "
-                           f"({dataset_response.status_code}): {dataset_response.text}"
-            }), 502
 
         # Passo 3: semear a classe raiz "Acervo" - sem ela não dá pra
         # criar nenhuma outra classe nem objeto físico nesse repositório.
@@ -290,6 +286,32 @@ def _datasets_fuseki():
         return None
 
 
+def _dataset_existe(uri_valor):
+    """Se o dataset do repositório existe, por uma consulta comum (ASK) -
+    a API de administração do Fuseki costuma aceitar só localhost. None se
+    o Fuseki não respondeu."""
+    try:
+        r = sparql_select(uri_valor, 'ASK { }')
+    except requests.exceptions.RequestException:
+        return None
+    if r.status_code == 200:
+        return True
+    # Dataset que não existe: o Fuseki repassa o pedido à interface web,
+    # que responde 404 ao GET e 405 ao POST (ver carregar_vocabulario.py).
+    if r.status_code in (404, 405):
+        return False
+    return None
+
+
+def comando_criar_dataset(slug):
+    """Comando para criar o dataset no próprio servidor do Fuseki (lá a
+    API de administração aceita), com o mesmo caminho de FUSEKI_BASE_URL."""
+    base = urlparse(os.getenv('FUSEKI_BASE_URL', 'http://localhost:3030'))
+    porta = f':{base.port}' if base.port else ''
+    url = f"{base.scheme}://localhost{porta}{base.path.rstrip('/')}/$/datasets"
+    return f"curl -u <usuário-admin-do-fuseki> -d 'dbName={slug}&dbType=tdb2' {url}"
+
+
 def _contagens(uri_valor):
     """Quantos objetos físicos e dimensionais o repositório tem."""
     consulta = get_prefix() + """
@@ -324,6 +346,8 @@ def situacao():
     try:
         r = consultar_repositorios()
         r.raise_for_status()
+        # Só a API de administração lista os datasets; se ela recusar, a
+        # lista dos sem cadastro fica de fora (o resto não depende dela).
         datasets = _datasets_fuseki()
         repositorios = []
         cadastrados = set()
@@ -332,7 +356,7 @@ def situacao():
             uri_valor = valor('uri')
             slug = uri_valor.rstrip('/').rsplit('/', 1)[-1]
             cadastrados.add(slug)
-            existe = None if datasets is None else slug in datasets
+            existe = _dataset_existe(uri_valor)
             repositorios.append({
                 'slug': slug,
                 'uri': uri_valor,
@@ -430,12 +454,11 @@ def remover():
         for usuario in usuarios_db.usuarios_do_repositorio(slug):
             usuarios_db.desvincular_repositorio(usuario['id'], slug)
             desvinculados.append(usuario['username'])
-        datasets = _datasets_fuseki()
         return jsonify({
             'message': 'Repositório removido do cadastro',
             'slug': slug,
             'curadores_desvinculados': desvinculados,
-            'dataset_mantido': None if datasets is None else slug in datasets,
+            'dataset_mantido': _dataset_existe(uri_valor),
         }), 200
     except Exception as e:
         return erro_requisicao(e)

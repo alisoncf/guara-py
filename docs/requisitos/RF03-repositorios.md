@@ -28,19 +28,19 @@
 |---|---|
 | RN03.01 | Só o adm cria repositórios e envia o avatar. |
 | RN03.02 | O slug vem do campo `uri`, normalizado (minúsculas, sem acento). A URI do repositório é `https://guara.ueg.br/fuseki/<slug>`. |
-| RN03.03 | Criar é um processo em três passos: (1) cadastrar em `repositoriosamigos`; (2) criar o dataset TDB2 no Fuseki; (3) criar a classe raiz `:Acervo`. |
-| RN03.04 | Se o dataset não puder ser criado, o cadastro do passo 1 é desfeito e a resposta é 502. |
+| RN03.03 | Criar é um processo em três passos: (1) o dataset TDB2 no Fuseki: usa o que já existe ou cria um; (2) cadastrar em `repositoriosamigos`; (3) criar a classe raiz `:Acervo`. Se o dataset existe é descoberto por uma consulta comum (`ASK`), não pela API de administração. |
+| RN03.04 | Se o Fuseki não deixar a API criar o dataset (a API de administração costuma aceitar só localhost), nada é cadastrado e a resposta é 409, com o comando para criá-lo no servidor (`comando_servidor`). Criado o dataset, o adm clica em Criar de novo e o repositório é só cadastrado. Outra falha: 502. |
 | RN03.05 | Se só a classe `Acervo` falhar, o repositório fica criado e a resposta avisa para criá-la à mão. |
 | RN03.06 | O avatar aceita as extensões de imagem e documento permitidas pelo upload e substitui o anterior. |
 | RN03.07 | Os nomes `usuarios`, `repositoriosamigos` e `vocabulario` são reservados aos datasets do sistema (400). |
-| RN03.08 | Criar com um identificador já cadastrado é recusado (409). Se o dataset já existe no Fuseki sem cadastro, o repositório é só cadastrado, sem criar outro dataset. |
+| RN03.08 | Criar com um identificador já cadastrado é recusado (409). Se o dataset já existe no Fuseki sem cadastro, o repositório é só cadastrado, sem criar outro dataset. A lista de datasets sem cadastro depende da API de administração do Fuseki; se ela recusar, `datasets_sem_cadastro` vem `null` (a situação de cada repositório não depende dela). |
 | RN03.09 | Alterar não muda o identificador (slug e URI): objetos, relações e acessos continuam valendo. |
 | RN03.10 | Remover pede o nome do repositório como confirmação, apaga só o cadastro em `repositoriosamigos` e os vínculos de usuários a ele. O dataset e seus dados ficam no Fuseki; apagá-los é tarefa do servidor. |
 | RN03.11 | A licença do conteúdo do repositório (`dcterms:license` no cadastro) é uma das licenças Creative Commons 4.0 ou a CC0 (lista em `LICENCAS`, `app/blueprints/repositorios.py`), ou fica sem informar. Cada acervo escolhe a sua; ela vale para os metadados e as mídias do repositório. O código do Guará é AGPL-3.0, à parte. |
 
 ## Fluxo
 
-1. O adm, em Repositórios, clica em "Novo repositório", preenche os dados (a tela mostra o identificador que será gerado) e salva.
+1. O adm, em Repositórios, clica em "Novo repositório", preenche os dados (a tela mostra o identificador que será gerado) e salva. Se o Fuseki só aceitar administração local, a tela mostra o comando para criar o dataset no servidor; depois disso, o adm salva de novo.
 2. O sistema executa os três passos de RN03.03.
 3. O adm vincula usuários existentes ou cria curadores ([RF02](RF02-usuarios.md)) em "Curadores" e envia o avatar.
 4. Na mesma tela, o adm acompanha a situação de cada repositório (dataset, objetos, curadores), altera os dados ou remove o cadastro.
