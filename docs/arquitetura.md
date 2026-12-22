@@ -60,6 +60,7 @@ A URI de um repositório é `https://guara.ueg.br/fuseki/<slug>`, e os objetos d
 | `scripts/migrar_coordenadas.py` | `geo:lat`/`geo:lon` → `wgs84:lat`/`wgs84:long` decimais. |
 | `scripts/migrar_dados_basicos.py` | Termos do schema.org e `gv:periodicidade` → termos da microontologia. |
 | `scripts/usuarios.py` | Listar e manter usuários no SQLite. |
+| `scripts/importar_planilha.py` | Importa uma planilha (.xlsx) de eventos para um repositório, pelo mapa de colunas em `scripts/mapas/`. Gera um relatório CSV; não duplica nem sobrescreve. A planilha fica em `dados/importar/`, fora do git. |
 
 Exemplo: `docker exec guara-api python scripts/carregar_vocabulario.py` e, conferida a saída, o mesmo com `--apply`.
 

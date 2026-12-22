@@ -75,6 +75,18 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 - É onde o texto do GSCAN (OCR de PDF e imagem) e as transcrições de áudio e vídeo vão entrar, sempre como sugestão revisada pelo curador.
 - Um valor por objeto. De qual mídia veio cada parte fica fora do grafo, porque hoje a mídia é só um literal (`schema:associatedMedia`) e não tem identidade própria.
 
+### 21/12/2026 — importação de planilhas
+
+- Primeira fonte: o formulário de captação de festas populares, para `festas_populares`. A planilha de pesquisadores fica para depois.
+- Script `scripts/importar_planilha.py`, com mapa de colunas em YAML por modelo de planilha. Simula por padrão e grava um relatório CSV; grava com `--apply`.
+- Festa que já existe é completada, não duplicada. Campo preenchido nunca é sobrescrito: valor diferente vira conflito no relatório. Título parecido fica em dúvida até o curador decidir (`--novas`, `--casar`).
+- Autoria (`dc:contributor`, em texto) só com o consentimento "com identificação". "Sem identificação" entra sem autor; qualquer outra resposta fica de fora. E-mail e telefone nunca entram no grafo.
+- Tipo da festa vira a coleção (`obj:colecao`): Folia, Romaria, Cavalhada, Congada, Festa de colheita e a nova "Outras celebrações".
+- Data: o texto original vai para `dc:temporal`. Com um só mês citado, a festa ganha `obj:quando` para o Tempo do mês e periodicidade "Anual". A data de uma edição não vai para `obj:dataInicio`.
+- Município: da coluna, ou do título ou do resumo. Lugar novo é criado com nome, código e coordenadas do IBGE ([kelvins/municipios-brasileiros](https://github.com/kelvins/municipios-brasileiros), MIT).
+- Mestres e agentes entram na descrição, com o título "Mestres e agentes". Depois, a extração de entidades sugere as ligações `obj:quem`.
+- Fotos e vídeos (links do Google Drive) ficam de fora por enquanto: serão baixados e enviados como mídias.
+
 ## Ainda pendentes
 
 - **Excluir coleção com objetos:** a exclusão de coleção confere subclasses, mas ainda não confere se há objetos físicos na coleção ([RF04](requisitos/RF04-colecoes.md)).
