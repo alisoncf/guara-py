@@ -7,25 +7,11 @@ from app import usuarios_db
 from ..blueprints.repositorios import obter_repositorio_por_nome
 from ..blueprints.auth import admin_required, token_required
 from ..consultas import slugificar
+from ..senhas import problema_senha
 
 acessoapp = Blueprint('acessoapp', __name__)
 
 MENSAGEM_LOGIN_INVALIDO = 'Usuário ou senha inválidos para esse repositório'
-
-SENHA_MINIMA = 8
-SENHA_MAXIMA = 128
-
-
-def _problema_senha(senha):
-    """Mensagem se a senha nova não serve; None se serve."""
-    if not isinstance(senha, str) or len(senha) < SENHA_MINIMA:
-        return f'A senha nova precisa ter pelo menos {SENHA_MINIMA} caracteres.'
-    if len(senha) > SENHA_MAXIMA:
-        return f'A senha nova pode ter no máximo {SENHA_MAXIMA} caracteres.'
-    if not senha.strip():
-        return 'A senha nova não pode ser só espaços.'
-    return None
-
 
 def _trocar_senha(slug, senha_nova, nova_sessao_para=None):
     """Grava a senha (como hash) e encerra as sessões do usuário. Com
@@ -110,6 +96,10 @@ def add_curador():
         usuarios_db.vincular_repositorios(existente['id'], repositorios)
         return jsonify({'message': 'Repositório vinculado ao usuário existente'}), 200
 
+    problema = problema_senha(data['password'], email, username)
+    if problema:
+        return jsonify({'message': problema}), 400
+
     try:
         usuarios_db.criar_usuario(
             slug=slugificar(username),
@@ -136,11 +126,10 @@ def alterar_minha_senha():
 
     if not check_password_hash(g.usuario['senha_hash'], senha_atual):
         return jsonify({'message': 'A senha atual não confere.'}), 400
-    problema = _problema_senha(senha_nova)
+    problema = problema_senha(senha_nova, g.usuario['email'], g.usuario['username'],
+                              senha_atual=senha_atual)
     if problema:
         return jsonify({'message': problema}), 400
-    if senha_nova == senha_atual:
-        return jsonify({'message': 'A senha nova precisa ser diferente da atual.'}), 400
 
     resposta = _trocar_senha(g.usuario['slug'], senha_nova, nova_sessao_para=g.usuario['id'])
     return jsonify(resposta), 200
@@ -157,7 +146,10 @@ def redefinir_senha():
 
     if not slug:
         return jsonify({'message': "Campo 'usuario' é obrigatório"}), 400
-    problema = _problema_senha(senha_nova)
+    alvo = usuarios_db.buscar_por_slug(slug)
+    if alvo is None:
+        return jsonify({'message': 'Usuário não encontrado'}), 404
+    problema = problema_senha(senha_nova, alvo['email'], alvo['username'])
     if problema:
         return jsonify({'message': problema}), 400
 

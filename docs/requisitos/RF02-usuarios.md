@@ -36,11 +36,11 @@ Pelo servidor: `docker compose exec app python scripts/usuarios.py ...` lista e 
 | Código | Regra |
 |---|---|
 | RN02.01 | Só o adm cadastra usuários. |
-| RN02.02 | Todos os campos são obrigatórios. |
+| RN02.02 | Todos os campos são obrigatórios. A senha inicial segue a RN02.06. |
 | RN02.03 | Se o e-mail já tem conta, só os repositórios novos são vinculados; senha e permissão da conta não mudam. |
 | RN02.04 | O nome do usuário é único. |
 | RN02.05 | A senha é gravada só como hash. |
-| RN02.06 | Senha nova: de 8 a 128 caracteres, não só espaços. Na troca da própria senha, a atual tem de conferir e a nova tem de ser diferente. |
+| RN02.06 | Senha nova (cadastro, troca e redefinição): de 10 a 128 caracteres, não só espaços, sem exigir tipos de caractere (NIST SP 800-63B). São recusadas senhas comuns, com muitos caracteres repetidos, ou que contêm o e-mail, o nome de usuário ou "guará" (sem diferença de maiúsculas, acentos e símbolos). Na troca da própria senha, a atual tem de conferir e a nova tem de ser diferente. A regra fica em `app/senhas.py` e é repetida no front. |
 | RN02.07 | Trocar ou redefinir a senha encerra as sessões abertas do usuário. Quem troca a própria senha recebe uma sessão nova e continua logado. |
 | RN02.08 | Só o adm redefine a senha de outro usuário. O sistema não mostra nem envia a senha: o adm a passa ao usuário, que deve trocá-la ao entrar. |
 
