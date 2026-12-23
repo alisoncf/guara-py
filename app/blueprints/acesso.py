@@ -3,7 +3,7 @@ import sqlite3
 from flask import Blueprint, request, jsonify, g
 from werkzeug.security import generate_password_hash, check_password_hash
 
-from app import usuarios_db
+from app import tentativas_login, usuarios_db
 from ..blueprints.repositorios import obter_repositorio_por_nome
 from ..blueprints.auth import admin_required, token_required
 from ..consultas import slugificar
@@ -12,6 +12,12 @@ from ..senhas import problema_senha
 acessoapp = Blueprint('acessoapp', __name__)
 
 MENSAGEM_LOGIN_INVALIDO = 'Usuário ou senha inválidos para esse repositório'
+
+def _bloqueado(segundos):
+    resposta = jsonify({'message': tentativas_login.mensagem(segundos)})
+    resposta.headers['Retry-After'] = str(segundos)
+    return resposta, 429
+
 
 def _trocar_senha(slug, senha_nova, nova_sessao_para=None):
     """Grava a senha (como hash) e encerra as sessões do usuário. Com
@@ -50,13 +56,20 @@ def login():
     name = data.get('name')
 
     try:
+        conta = f'login:{email or ""}'
+        espera = tentativas_login.espera(conta)
+        if espera:
+            return _bloqueado(espera)
+
         usuario = usuarios_db.buscar_por_email(email or '')
         repo_slug = _slug_repositorio(data.get('repository'), name)
         if (usuario is None
                 or repo_slug not in usuario['repositorios']
                 or not check_password_hash(usuario['senha_hash'], password or '')):
+            tentativas_login.falhou(conta)
             return jsonify({'message': MENSAGEM_LOGIN_INVALIDO}), 401
 
+        tentativas_login.acertou(conta)
         token, validade = usuarios_db.criar_sessao(usuario['id'])
 
         return jsonify({
@@ -124,8 +137,14 @@ def alterar_minha_senha():
     senha_atual = data.get('senha_atual') or ''
     senha_nova = data.get('senha_nova')
 
+    conta = f"senha:{g.usuario['slug']}"
+    espera = tentativas_login.espera(conta)
+    if espera:
+        return _bloqueado(espera)
     if not check_password_hash(g.usuario['senha_hash'], senha_atual):
+        tentativas_login.falhou(conta)
         return jsonify({'message': 'A senha atual não confere.'}), 400
+    tentativas_login.acertou(conta)
     problema = problema_senha(senha_nova, g.usuario['email'], g.usuario['username'],
                               senha_atual=senha_atual)
     if problema:
