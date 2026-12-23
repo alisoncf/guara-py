@@ -41,7 +41,8 @@ A URI de um repositório é `https://guara.ueg.br/fuseki/<slug>`, e os objetos d
 | `FUSEKI_ADMIN_USER`, `FUSEKI_ADMIN_PASSWORD` | Criação de datasets (novo repositório, vocabulário). |
 | `GEMINI_API_KEY` | Assistência por IA (RF11). |
 | `SPARQL_PUBLICO_*` | Limites do endpoint SPARQL público (RF12). |
-| `SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR` | `1` faz o limite por IP (SPARQL público e busca) usar o IP de `X-Forwarded-For`. Ligue só atrás do Nginx; sem isso, todo o tráfego que vem pelo Nginx conta como um IP só. |
+| `SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR` | `1` faz o limite por IP (SPARQL público, busca e login) usar o IP de `X-Forwarded-For`. Ligue só atrás do Nginx; sem isso, todo o tráfego que vem pelo Nginx conta como um IP só. |
+| `PROXIES_CONFIAVEIS` | Quantos proxies acrescentam IP ao `X-Forwarded-For` antes da API (padrão 1). Em produção, `2`: Apache do host (HTTPS) e Nginx do front. Vale o IP nessa posição a partir do fim. |
 | `OLLAMA_URL`, `OLLAMA_MODELO` | Busca em linguagem natural (RF11). Padrões: `http://ollama:11434` e `qwen3.5:4b`. |
 | `BUSCA_REQUISICOES_POR_MINUTO` | Limite por IP da busca em linguagem natural (padrão 30). |
 | `LOGIN_MAX_FALHAS`, `LOGIN_JANELA_MINUTOS`, `LOGIN_BLOQUEIO_MINUTOS` | Limite de senhas erradas por e-mail (padrão: 5 falhas em 15 minutos bloqueiam por 15 minutos). |
