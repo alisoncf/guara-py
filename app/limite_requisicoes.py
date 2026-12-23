@@ -15,23 +15,31 @@ from functools import wraps
 
 from flask import jsonify, request
 
-# Só ligue se o app estiver atrás de um proxy reverso confiável (nginx) que
-# sobrescreve X-Forwarded-For; senão qualquer cliente forja o próprio IP e
-# escapa do limite. O nome da variável vem do SPARQL público, o primeiro a
-# usar o limite, e vale para todas as rotas.
+# Só ligue se o app estiver atrás de proxies reversos confiáveis que
+# acrescentam o IP de quem os chamou ao X-Forwarded-For; senão qualquer
+# cliente forja o próprio IP e escapa do limite. O nome da variável vem do
+# SPARQL público, o primeiro a usar o limite, e vale para todas as rotas.
 CONFIAR_X_FORWARDED_FOR = os.getenv('SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR', '0') == '1'
+
+# Quantos proxies confiáveis acrescentam um IP ao X-Forwarded-For antes da
+# API. Em produção são 2: o Apache do host (HTTPS) põe o IP do visitante e o
+# Nginx do front põe o do Apache. O IP do cliente é o N-ésimo a partir do
+# fim; os anteriores vieram do cliente e podem ser forjados.
+try:
+    PROXIES_CONFIAVEIS = max(1, int(os.getenv('PROXIES_CONFIAVEIS', '1')))
+except ValueError:
+    PROXIES_CONFIAVEIS = 1
 
 JANELA_SEGUNDOS = 60
 
 
 def ip_cliente():
     if CONFIAR_X_FORWARDED_FOR:
-        encaminhado = request.headers.get('X-Forwarded-For', '')
-        if encaminhado:
-            # O Nginx ACRESCENTA o IP de quem o chamou ao que o cliente
-            # mandou ($proxy_add_x_forwarded_for): o primeiro valor pode ser
-            # forjado; o último é o que o Nginx viu.
-            return encaminhado.split(',')[-1].strip()
+        ips = [ip.strip() for ip in request.headers.get('X-Forwarded-For', '').split(',') if ip.strip()]
+        if ips:
+            # Lista mais curta que o esperado: o primeiro é o mais próximo
+            # do cliente que algum proxy confiável viu.
+            return ips[-PROXIES_CONFIAVEIS] if len(ips) >= PROXIES_CONFIAVEIS else ips[0]
     return request.remote_addr or 'desconhecido'
 
 

@@ -53,7 +53,7 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 |---|---|---|
 | Swagger | Só no desenvolvimento (`FLASK_ENV=development`). Em produção fica desligado, porque o *Execute* gravaria nos dados reais; `SWAGGER_ATIVO=1` liga. A especificação continua em `docs/openapi.yaml`. | Implementado |
 | Brecha no dataset `usuarios` | Rotas públicas (`/relation/list`, `/vocabulario/valores`) liam qualquer dataset informado, inclusive o `usuarios` antigo. Fechada pela regra de datasets internos (ver usuários e acesso). | Corrigido em produção |
-| Limite de requisições | Um módulo só (`app/limite_requisicoes.py`), com contador por rota: SPARQL público e busca, 30 por minuto por IP. Com `X-Forwarded-For` confiado, vale o IP que o Nginx acrescentou (o primeiro valor pode ser forjado). | Implementado |
+| Limite de requisições | Um módulo só (`app/limite_requisicoes.py`), com contador por rota: SPARQL público e busca, 30 por minuto por IP. Com `X-Forwarded-For` confiado, vale o IP na posição `PROXIES_CONFIAVEIS` a partir do fim (os anteriores podem ser forjados). | Implementado |
 | Validação do SPARQL público | Roda com pilha e limite de recursão maiores: consultas válidas com muitas funções aninhadas (como a busca sem acento) eram recusadas como inválidas. | Implementado |
 
 ### 21/12/2026 — busca em linguagem natural
@@ -99,7 +99,7 @@ Registrar aqui cada decisão, com data, e retirá-la da lista de pendências.
 - **Repositório MPL:** está cadastrado em `repositoriosamigos`, mas o Fuseki não tem o dataset `mplobj`.
 - **Dataset `usuarios` antigo:** remover do Fuseki e trocar as senhas de quem estava nele, já que ele pôde ser lido pelas rotas públicas até a correção.
 - **Ollama em produção:** acrescentar o serviço ao compose do servidor (rede `guara-net`) e baixar o modelo ([arquitetura](arquitetura.md#ollama)).
-- **IP real no limite de requisições:** conferir `SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR=1` no `.env` do servidor; sem ele, o limite vale para todos os visitantes somados.
+- **IP real no limite de requisições:** conferir `SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR=1` e `PROXIES_CONFIAVEIS=2` no `.env` do servidor (Apache → Nginx → API); sem eles, o limite vale para todos os visitantes somados.
 - **Ligações nos dados das festas:** a busca depende delas. Em `festas_populares`, só 3 das 16 festas têm `obj:quando`; 4 não têm nem `obj:onde` nem `obj:quando` (Moagem de Água Fria, marmelo do Mesquita, milho de Águas Lindas, Folias de Reis de Itaguari); nenhum objeto físico está ligado a uma festa por `obj:oque`; nenhum lugar está ligado ao lugar que o contém. Nenhuma festa tem `obj:dataInicio` nem `obj:periodicidade`.
 - **Datas aproximadas** ("década de 1930", "c. 1932"): etapa própria, provavelmente como intervalo de início e fim com marca de aproximada.
 - **Outros dados básicos de Pessoa e Evento** (ocupação, gênero, organizador): avaliar.
