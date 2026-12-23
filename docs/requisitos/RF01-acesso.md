@@ -33,6 +33,7 @@ Resposta 200: `{ user, email, permissao, token, validade, repositorio, repositor
 | RN01.05 | Sair limpa a sessão no navegador. O token continua válido no servidor até vencer. |
 | RN01.06 | Nas rotas de escrita, o repositório da requisição precisa ser um dos vinculados ao curador (403 "Você não tem permissão para alterar esse repositório"). O adm grava em qualquer repositório do acervo. |
 | RN01.07 | Todas as rotas do acervo, inclusive as de leitura, só aceitam a URI de um repositório do acervo (`https://guara.ueg.br/fuseki/<nome>`). Outro endereço, ou um dataset interno (`usuarios`, `repositoriosamigos`, `vocabulario`), dá 400. |
+| RN01.08 | Contra força bruta: depois de 5 senhas erradas para o mesmo e-mail em 15 minutos, o e-mail fica bloqueado por 15 minutos (429, com `Retry-After`), inclusive para a senha certa. E-mail inexistente conta igual, para não revelar quais existem. Entrar zera as falhas. Com o IP do cliente confiável (`SPARQL_PUBLICO_CONFIAR_X_FORWARDED_FOR=1`), 30 falhas do mesmo IP em qualquer conta também bloqueiam. A conferência da senha atual na troca de senha (RF02) segue o mesmo limite, por usuário. |
 
 ## Fluxo
 
@@ -42,4 +43,4 @@ Resposta 200: `{ user, email, permissao, token, validade, repositorio, repositor
 
 ## Situação da implementação
 
-`app/blueprints/acesso.py` (`login`), `app/usuarios_db.py` (`buscar_por_email`, `criar_sessao`, `validar_token`) e os decoradores `token_required` e `admin_required` em `app/blueprints/auth.py`.
+`app/blueprints/acesso.py` (`login`), `app/tentativas_login.py` (limite de tentativas), `app/usuarios_db.py` (`buscar_por_email`, `criar_sessao`, `validar_token`) e os decoradores `token_required` e `admin_required` em `app/blueprints/auth.py`.

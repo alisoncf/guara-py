@@ -97,6 +97,10 @@ paths:
                   repositorio_conectado:
                     $ref: "#/components/schemas/RepositorioResumo"
         "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "429":
+          description: Muitas senhas erradas para esse e-mail (ou desse IP); tente depois do tempo em `Retry-After`
+          headers:
+            Retry-After: {schema: {type: integer}, description: Segundos até liberar}
         "500": {$ref: "#/components/responses/ErroInterno"}
 
   /acesso/add_user:
@@ -161,6 +165,7 @@ paths:
                   token: {type: string}
                   validade: {type: string, format: date-time}
         "400": {description: "Senha atual não confere, ou senha nova inválida ou igual à atual"}
+        "429": {description: "Muitas tentativas com a senha atual errada; tente depois do tempo em `Retry-After`"}
         "401": {$ref: "#/components/responses/NaoAutenticado"}
         "403": {$ref: "#/components/responses/Proibido"}
 
